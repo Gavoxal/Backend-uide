@@ -164,3 +164,23 @@ export const notifyDirector = async (prisma: any, mensaje: string) => {
         console.error('Error creando notificaciones para directores:', error);
     }
 };
+
+/**
+ * Crea una notificación interna para un usuario específico.
+ * @param prisma Instancia de Prisma
+ * @param usuarioId ID del usuario destino
+ * @param mensaje Contenido de la notificación
+ */
+export const createInternalNotification = async (prisma: any, usuarioId: number, mensaje: string) => {
+    try {
+        await prisma.notificacion.create({
+            data: {
+                usuarioId: Number(usuarioId),
+                mensaje,
+                leido: false
+            }
+        });
+    } catch (error) {
+        console.error(`Error creando notificación para usuario ${usuarioId}:`, error);
+    }
+};

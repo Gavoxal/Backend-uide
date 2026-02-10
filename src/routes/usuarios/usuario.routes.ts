@@ -96,7 +96,7 @@ export default async function (fastify: FastifyInstance, opts: any) {
         },
         preHandler: async (request: any, reply: any) => {
             const user = request.user as any;
-            const allowedRoles = ['DIRECTOR', 'DOCENTE_INTEGRACION'];
+            const allowedRoles = ['DIRECTOR', 'COORDINADOR', 'DOCENTE_INTEGRACION'];
             if (!allowedRoles.includes(user.rol)) {
                 return reply.code(403).send({ message: 'No tienes permisos para crear usuarios' });
             }

@@ -87,6 +87,18 @@ const server = new Server({
 });
 
 // ==========================================
+// 3.5 UTILIDADES DE SESION Y RLS
+// ==========================================
+async function setDbContext(connection, userId, role, cedula = null) {
+    console.error(`[MCP] Setting context: UserID=${userId}, Role=${role}, Cedula=${cedula}`);
+    await connection.execute("SET @app_current_user_id = ?", [userId]);
+    await connection.execute("SET @app_current_role = ?", [role]);
+    if (cedula) {
+        await connection.execute("SET @student_cedula = ?", [cedula]);
+    }
+}
+
+// ==========================================
 // 4. DEFINICIÓN DE HERRAMIENTAS (CATÁLOGO)
 // ==========================================
 server.setRequestHandler(ListToolsRequestSchema, async () => {
@@ -273,47 +285,50 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
             const email = authRows[0].email;
 
-            // 2. Obtener datos reales del usuario basado en el email
+            // 2. Obtener datos del usuario
             const [users] = await connection.execute(
-                "SELECT id, rol, nombres, cedula FROM usuarios WHERE correo_institucional = ?",
+                "SELECT id, rol, nombres, apellidos, cedula FROM usuarios WHERE correo_institucional = ?",
                 [email]
             );
 
             if (users.length === 0) {
-                return { content: [{ type: "text", text: "Error: Usuario no encontrado para este email." }] };
+                return { content: [{ type: "text", text: "Error: Usuario no encontrado." }] };
             }
 
             const usuario = users[0];
 
-            // Solo permitir estudiantes por ahora con este set de vistas
-            if (usuario.rol !== 'ESTUDIANTE') {
-                // Fallback o manejo para otros roles si fuera necesario
-            }
-
-            console.error(`[MCP] Autenticado: ${email} -> Rol=${usuario.rol}, ID=${usuario.id}, Cedula=${usuario.cedula}`);
-
             try {
-                // A. Context Setting RLS (Usando la cédula para el estudiante)
-                await connection.execute("SET @student_cedula = ?", [usuario.cedula]);
+                // A. Establecer Contexto RLS
+                await setDbContext(connection, usuario.id, usuario.rol, usuario.cedula);
 
-                // B. Consultas a las Vistas RLS de Estudiante
-                const [perfil] = await connection.execute("SELECT * FROM v_perfil_estudiante");
-                const [propuestas] = await connection.execute("SELECT * FROM v_propuestas_estudiante");
-                const [actividades] = await connection.execute("SELECT * FROM v_actividades_estudiante");
-                const [pendientes] = await connection.execute("SELECT * FROM v_tareas_pendientes_estudiante");
-                const [avances] = await connection.execute("SELECT * FROM v_avances_estudiante LIMIT 5");
+                // B. Consultas Genéricas basadas en RLS
+                const [perfil] = await connection.execute("SELECT * FROM v_usuarios_rls WHERE id = ?", [usuario.id]);
+                const [propuestas] = await connection.execute("SELECT * FROM v_propuestas_rls");
+                const [actividades] = await connection.execute("SELECT * FROM v_actividades_rls");
+                const [notificaciones] = await connection.execute("SELECT * FROM v_notificaciones_rls LIMIT 5");
+
+                let dataResponse = {
+                    bienvenida: `Hola ${usuario.nombres} ${usuario.apellidos} (${usuario.rol})`,
+                    perfil: perfil[0],
+                    resumen: {
+                        propuestas_visibles: propuestas.length,
+                        actividades_asignadas: actividades.length
+                    },
+                    notificaciones_recientes: notificaciones
+                };
+
+                // Vistas específicas para Director o Estudiante
+                if (usuario.rol === 'ESTUDIANTE') {
+                    const [avances] = await connection.execute("SELECT * FROM v_avances_estudiante LIMIT 5");
+                    dataResponse.mis_avances = avances;
+                } else if (usuario.rol === 'DIRECTOR' || usuario.rol === 'COORDINADOR') {
+                    dataResponse.detalle_propuestas = propuestas.slice(0, 10); // Primeras 10
+                }
 
                 return {
                     content: [{
                         type: "text",
-                        text: JSON.stringify({
-                            mensaje: `Bienvenido Estudiante ${usuario.nombres}`,
-                            perfil: perfil[0],
-                            propuestas: propuestas,
-                            actividades_resumen: actividades,
-                            tareas_pendientes: pendientes,
-                            ultimos_avances: avances
-                        }, null, 2)
+                        text: JSON.stringify(dataResponse, null, 2)
                     }]
                 };
 
@@ -337,12 +352,27 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             );
 
             if (authRows.length === 0) {
-                return { content: [{ type: "text", text: "Error: Token inválido o sesión expirada." }] };
+                return { content: [{ type: "text", text: "Error: Token inválido." }] };
             }
 
-            // 2. Obtener usuarios
+            const email = authRows[0].email;
+
+            // 2. Obtener rol para RLS
+            const [users_auth] = await connection.execute(
+                "SELECT id, rol FROM usuarios WHERE correo_institucional = ?",
+                [email]
+            );
+
+            if (users_auth.length === 0) {
+                return { content: [{ type: "text", text: "Error: Usuario no encontrado." }] };
+            }
+
+            // 3. Set RLS Context
+            await setDbContext(connection, users_auth[0].id, users_auth[0].rol);
+
+            // 4. Obtener usuarios usando la VISTA RLS
             const [users] = await connection.execute(
-                "SELECT id, nombres, apellidos, correo_institucional, rol FROM usuarios ORDER BY apellidos ASC"
+                "SELECT id, nombres, apellidos, correo_institucional, rol FROM v_usuarios_rls ORDER BY apellidos ASC"
             );
 
             return {

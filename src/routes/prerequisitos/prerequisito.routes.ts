@@ -132,8 +132,8 @@ export default async function (fastify: FastifyInstance, opts: any) {
             preHandler: async (request: any, reply: any) => {
                 const user = request.user;
                 const userRole = user.rol ? user.rol.toUpperCase() : '';
-                if (userRole !== 'DIRECTOR') {
-                    return reply.code(403).send({ message: 'Solo el director puede habilitar acceso' });
+                if (!['DIRECTOR', 'COORDINADOR'].includes(userRole)) {
+                    return reply.code(403).send({ message: 'Solo el director o coordinador pueden habilitar acceso' });
                 }
             }
         }, enableStudentAccess);
@@ -151,7 +151,10 @@ export default async function (fastify: FastifyInstance, opts: any) {
             },
             preHandler: async (request: any, reply: any) => {
                 const user = request.user;
-                // Logica de permisos
+                const userRole = user.rol ? user.rol.toUpperCase() : '';
+                if (!['DIRECTOR', 'COORDINADOR', 'ESTUDIANTE'].includes(userRole)) {
+                    return reply.code(403).send({ message: 'No tienes permisos para eliminar' });
+                }
             }
         }, deleteEstudiantePrerequisito);
 

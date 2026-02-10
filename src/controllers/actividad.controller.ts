@@ -10,6 +10,7 @@ const pump = util.promisify(pipeline);
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+import { createInternalNotification } from './notificacion.controller.js';
 
 // ACTIVIDADES
 
@@ -75,7 +76,16 @@ export const createActividad = async (request: FastifyRequest, reply: FastifyRep
         fechaActivacion,
         fechaEntrega,
         requisitos
-    } = request.body as any;
+    } = request.body as {
+        nombre: string;
+        descripcion?: string;
+        propuestaId: number | string;
+        tipo?: 'DOCENCIA' | 'TUTORIA';
+        semana?: number | string;
+        fechaActivacion?: string;
+        fechaEntrega?: string;
+        requisitos?: string[];
+    };
     console.log("DEBUG BACKEND: Creating activity with body:", request.body);
 
     try {
@@ -145,7 +155,7 @@ export const getActividadesByPropuesta = async (request: FastifyRequest, reply: 
         //     where.tipo = tipo; // Filter by tipo if provided // Modified as per instruction
         // } // Modified as per instruction
 
-        const actividades = await (prisma.actividad as any).findMany({
+        const actividades = await prisma.actividad.findMany({
             where: { propuestaId: Number(propuestaId) },
             include: {
                 evidencias: true,
@@ -167,7 +177,7 @@ export const getActividadesByPropuesta = async (request: FastifyRequest, reply: 
 
         // Iteramos las actividades para verificar fechas vencidas
         for (let i = 0; i < actividades.length; i++) {
-            const actividad = actividades[i];
+            const actividad = actividades[i] as any;
 
             // Si tiene fecha de entrega, ya pasó, y NO tiene evidencias
             if (actividad.fechaEntrega && new Date(actividad.fechaEntrega) < now && actividad.evidencias.length === 0) {
@@ -192,7 +202,20 @@ export const getActividadesByPropuesta = async (request: FastifyRequest, reply: 
 
                     // Actualizar el objeto en memoria para retornarlo actualizado
                     actividad.evidencias.push(nuevaEvidencia as any);
-                    actividad.estado = 'NO_ENTREGADO'; // Asegurar estado en actividad
+                    actividad.estado = 'ENTREGADO'; // Mark as delivered with 0
+
+                    // NOTIFICACIÓN: Cero automático
+                    const propuesta = await prisma.propuesta.findUnique({
+                        where: { id: Number(propuestaId) },
+                        select: { fkEstudiante: true }
+                    });
+                    if (propuesta && propuesta.fkEstudiante) {
+                        await createInternalNotification(
+                            prisma,
+                            propuesta.fkEstudiante,
+                            `Se ha asignado una calificación de 0.00 en la actividad "${actividad.nombre}" por falta de entrega a tiempo.`
+                        );
+                    }
 
                 } catch (err) {
                     console.error(`Error auto-assigning 0 for activity ${actividad.id}:`, err);
@@ -345,14 +368,32 @@ export const createEvidencia = async (request: FastifyRequest, reply: FastifyRep
             }
 
             const actividadNombre = actividad?.nombre || 'la actividad';
+            const tipoActividad = actividad?.tipo;
 
-            const tutores = actividad?.propuesta?.trabajosTitulacion || [];
-
-            for (const trabajo of tutores) {
-                if (trabajo.fkTutorId) {
+            // Si es TUTORIA, notificar al Tutor
+            if (tipoActividad === 'TUTORIA') {
+                const tutores = actividad?.propuesta?.trabajosTitulacion || [];
+                for (const trabajo of tutores) {
+                    if (trabajo.fkTutorId) {
+                        await prisma.notificacion.create({
+                            data: {
+                                usuarioId: trabajo.fkTutorId,
+                                mensaje: `${estudianteNombre} ha entregado una evidencia en la tutoría: ${actividadNombre}`,
+                                leido: false
+                            }
+                        });
+                    }
+                }
+            }
+            // Si es DOCENCIA, notificar a los Docentes de Integración
+            else if (tipoActividad === 'DOCENCIA') {
+                const docentes = await prisma.usuario.findMany({
+                    where: { rol: 'DOCENTE_INTEGRACION' }
+                });
+                for (const d of docentes) {
                     await prisma.notificacion.create({
                         data: {
-                            usuarioId: trabajo.fkTutorId,
+                            usuarioId: d.id,
                             mensaje: `${estudianteNombre} ha entregado una evidencia en: ${actividadNombre}`,
                             leido: false
                         }
@@ -463,7 +504,6 @@ export const calificarEvidenciaTutor = async (request: FastifyRequest, reply: Fa
             });
         }
 
-        // Crear comentario si existe feedback
         if (feedback) {
             await prisma.comentario.create({
                 data: {
@@ -476,8 +516,16 @@ export const calificarEvidenciaTutor = async (request: FastifyRequest, reply: Fa
 
         const evidenciaActualizada = await prisma.evidencia.findUnique({
             where: { id: Number(id) },
-            include: { comentarios: true }
+            include: { comentarios: true, actividad: { include: { propuesta: true } } }
         });
+
+        if (evidenciaActualizada?.actividad.propuesta.fkEstudiante) {
+            await createInternalNotification(
+                prisma,
+                evidenciaActualizada.actividad.propuesta.fkEstudiante,
+                `Tu actividad "${evidenciaActualizada.actividad.nombre}" ha sido calificada por el tutor con: ${calificacion}`
+            );
+        }
 
         return evidenciaActualizada;
     } catch (error) {
@@ -525,7 +573,6 @@ export const calificarEvidenciaDocente = async (request: FastifyRequest, reply: 
             });
         }
 
-        // Crear comentario si existe feedback
         if (feedback) {
             await prisma.comentario.create({
                 data: {
@@ -538,8 +585,16 @@ export const calificarEvidenciaDocente = async (request: FastifyRequest, reply: 
 
         const evidenciaActualizada = await prisma.evidencia.findUnique({
             where: { id: Number(id) },
-            include: { comentarios: true }
+            include: { comentarios: true, actividad: { include: { propuesta: true } } }
         });
+
+        if (evidenciaActualizada?.actividad.propuesta.fkEstudiante) {
+            await createInternalNotification(
+                prisma,
+                evidenciaActualizada.actividad.propuesta.fkEstudiante,
+                `Tu actividad "${evidenciaActualizada.actividad.nombre}" ha sido calificada por el docente con: ${calificacion}`
+            );
+        }
 
         return evidenciaActualizada;
     } catch (error) {

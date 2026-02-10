@@ -131,7 +131,13 @@ export const getTutorProfile = async (request: FastifyRequest, reply: FastifyRep
 export const updateTutorProfile = async (request: FastifyRequest, reply: FastifyReply) => {
     const prisma = request.server.prisma;
     const usuario = request.user as any;
-    const { titulo, celular, sede, departamento, especialidad } = request.body as any;
+    const { titulo, celular, sede, departamento, especialidad } = request.body as {
+        titulo?: string;
+        celular?: string;
+        sede?: string;
+        departamento?: string;
+        especialidad?: string;
+    };
 
     try {
         const updatedTutor = await prisma.usuario.update({
@@ -173,7 +179,7 @@ export const getMisEstudiantesNotas = async (request: FastifyRequest, reply: Fas
     const usuario = request.user as any;
 
     try {
-        const propuestas = await prisma.propuesta.findMany({
+        const propuestas = await (prisma.propuesta.findMany({
             where: {
                 trabajosTitulacion: {
                     some: {
@@ -198,9 +204,9 @@ export const getMisEstudiantesNotas = async (request: FastifyRequest, reply: Fas
                     }
                 }
             }
-        });
+        }) as any);
 
-        const estudiantesNotas = propuestas.map(p => {
+        const estudiantesNotas = propuestas.map((p: any) => {
             // Inicializar array de 16 semanas con objetos { grade, evidenceId }
             const notasSemanales: any[] = new Array(16).fill(null).map((_, i) => ({
                 week: i + 1,
@@ -211,8 +217,8 @@ export const getMisEstudiantesNotas = async (request: FastifyRequest, reply: Fas
             let suma = 0;
             let count = 0;
 
-            p.actividades.forEach(act => {
-                act.evidencias.forEach(ev => {
+            p.actividades.forEach((act: any) => {
+                act.evidencias.forEach((ev: any) => {
                     const semana = Number(ev.semana);
                     if (semana >= 1 && semana <= 16) {
                         const calif = ev.calificacionTutor ? Number(ev.calificacionTutor) : null;

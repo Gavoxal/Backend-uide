@@ -1,5 +1,6 @@
 import { FastifyReply, FastifyRequest } from 'fastify';
 import { sendDefenseNotificationEmail } from '../services/email.service.js';
+import { createInternalNotification } from './notificacion.controller.js';
 
 /**
  * DEFENSAS (PRIVADA Y PÚBLICA)
@@ -487,7 +488,15 @@ export const finalizarDefensaPrivada = async (request: FastifyRequest, reply: Fa
             }
         });
 
-        // Si se aprueba, desbloquear la defensa pública
+        // NOTIFICACIÓN: Al Estudiante
+        if (defensa.propuesta.fkEstudiante) {
+            await createInternalNotification(
+                prisma,
+                defensa.propuesta.fkEstudiante,
+                `Tu defensa privada ha sido finalizada con estado: ${estado}. ${estado === 'APROBADA' ? '¡Felicidades!' : 'Revisa los comentarios.'}`
+            );
+        }
+
         if (estado === 'APROBADA') {
             const defensaPublica = await prisma.evaluacionDefensaPublica.findUnique({
                 where: { propuestaId: defensa.propuestaId }
@@ -972,8 +981,20 @@ export const finalizarDefensaPublica = async (request: FastifyRequest, reply: Fa
                 estado,
                 comentarios,
                 fechaEvaluacion: new Date()
+            },
+            include: {
+                propuesta: true
             }
         });
+
+        // NOTIFICACIÓN: Al Estudiante
+        if (defensa.propuesta.fkEstudiante) {
+            await createInternalNotification(
+                prisma,
+                defensa.propuesta.fkEstudiante,
+                `Tu defensa pública ha sido finalizada con estado: ${estado}. ${estado === 'APROBADA' ? '¡Felicidades!' : 'Revisa los comentarios.'}`
+            );
+        }
 
         return defensa;
     } catch (error) {

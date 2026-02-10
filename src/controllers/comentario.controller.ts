@@ -1,4 +1,5 @@
 import { FastifyReply, FastifyRequest } from 'fastify';
+import { createInternalNotification } from './notificacion.controller.js';
 
 export const createComentario = async (request: FastifyRequest, reply: FastifyReply) => {
     const prisma = request.server.prisma;
@@ -17,6 +18,70 @@ export const createComentario = async (request: FastifyRequest, reply: FastifyRe
         const nuevoComentario = await prisma.comentario.create({
             data
         });
+
+        // NOTIFICACIONES
+        try {
+            if (evidenciaId) {
+                const evidencia = await prisma.evidencia.findUnique({
+                    where: { id: Number(evidenciaId) },
+                    include: {
+                        actividad: {
+                            include: {
+                                propuesta: {
+                                    include: {
+                                        trabajosTitulacion: {
+                                            where: { estadoAsignacion: 'ACTIVO' },
+                                            select: { fkTutorId: true }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+
+                if (evidencia) {
+                    const studentId = evidencia.actividad.propuesta.fkEstudiante;
+                    // El tutor está en trabajosTitulacion (puede haber varios, pero usualmente uno activo)
+                    const fkTutoresIds = evidencia.actividad.propuesta.trabajosTitulacion.map((t: any) => t.fkTutorId);
+
+                    if (usuario.rol !== 'ESTUDIANTE' && studentId) {
+                        await createInternalNotification(prisma, studentId, `Nuevo comentario en tu actividad "${evidencia.actividad.nombre}"`);
+                    } else if (usuario.rol === 'ESTUDIANTE') {
+                        for (const tutorId of fkTutoresIds) {
+                            await createInternalNotification(prisma, tutorId, `El estudiante ha comentado en la actividad "${evidencia.actividad.nombre}"`);
+                        }
+                        // Para Docente Integración: Como no hay relación directa en Propuesta,
+                        // notificamos a todos los usuarios con rol DOCENTE_INTEGRACION o omitimos según lógica de negocio.
+                        // Por ahora, si es tipo DOCENCIA, podríamos buscar al docente que creó la actividad si existiera un rastro.
+                    }
+                }
+            } else if (propuestaId) {
+                const propuesta = await prisma.propuesta.findUnique({
+                    where: { id: Number(propuestaId) },
+                    include: {
+                        trabajosTitulacion: {
+                            where: { estadoAsignacion: 'ACTIVO' },
+                            select: { fkTutorId: true }
+                        }
+                    }
+                });
+
+                if (propuesta) {
+                    if (usuario.rol !== 'ESTUDIANTE' && propuesta.fkEstudiante) {
+                        await createInternalNotification(prisma, propuesta.fkEstudiante, `Nuevo comentario en tu propuesta de tema`);
+                    } else if (usuario.rol === 'ESTUDIANTE') {
+                        const fkTutoresIds = propuesta.trabajosTitulacion.map((t: any) => t.fkTutorId);
+                        for (const tutorId of fkTutoresIds) {
+                            await createInternalNotification(prisma, tutorId, `El estudiante ha comentado en su propuesta de tema`);
+                        }
+                    }
+                }
+            }
+        } catch (err) {
+            console.error('Error enviando notificación de comentario:', err);
+        }
+
         return reply.code(201).send(nuevoComentario);
     } catch (error) {
         request.log.error(error);

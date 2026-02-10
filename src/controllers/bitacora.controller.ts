@@ -1,4 +1,5 @@
 import { FastifyReply, FastifyRequest } from 'fastify';
+import { createInternalNotification } from './notificacion.controller.js';
 
 /**
  * BITÁCORA DE REUNIONES
@@ -120,7 +121,7 @@ export const createReunion = async (request: FastifyRequest, reply: FastifyReply
                 await prisma.notificacion.create({
                     data: {
                         usuarioId: Number(estudianteId),
-                        mensaje: `El tutor ha agendado una nueva reunión: ${motivo} - ${fechaStr} ${horaInicio}`,
+                        mensaje: `El tutor ha agendado una nueva reunión: ${(nuevaReunion as any).motivo} - ${fechaStr} ${horaInicio}`,
                         leido: false
                     }
                 });
@@ -375,6 +376,16 @@ export const updateReunion = async (request: FastifyRequest, reply: FastifyReply
             }
         });
 
+        // NOTIFICACIÓN: Al Estudiante
+        if (reunionActualizada.estudianteId) {
+            const fechaStr = new Date(reunionActualizada.fecha).toLocaleDateString();
+            await createInternalNotification(
+                prisma,
+                reunionActualizada.estudianteId,
+                `Se ha actualizado una reunión agendada: ${(reunionActualizada as any).motivo} - ${fechaStr}`
+            );
+        }
+
         return reunionActualizada;
     } catch (error) {
         request.log.error(error);
@@ -407,6 +418,16 @@ export const deleteReunion = async (request: FastifyRequest, reply: FastifyReply
 
         if (!isAdmin && !isOwner) {
             return reply.code(403).send({ message: 'No tiene permiso para eliminar esta reunión' });
+        }
+
+        // NOTIFICACIÓN: Al Estudiante (antes de borrar)
+        if (reunion.estudianteId) {
+            const fechaStr = new Date(reunion.fecha).toLocaleDateString();
+            await createInternalNotification(
+                prisma,
+                reunion.estudianteId,
+                `Se ha cancelado la reunión programada para el ${fechaStr}: ${(reunion as any).motivo}`
+            );
         }
 
         await prisma.bitacoraReunion.delete({
