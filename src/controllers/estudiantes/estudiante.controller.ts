@@ -173,9 +173,14 @@ export const importarEstudiantes = async (request: FastifyRequest, reply: Fastif
 
             // Enviar correo con credenciales ONLY for created users
             try {
-                await sendCredentialsEmail(email, nombreCompleto, plainPassword);
+                const emailSent = await sendCredentialsEmail(email, nombreCompleto, plainPassword);
+                if (emailSent) {
+                    console.log(`[Import] Credenciales enviadas a: ${email}`);
+                } else {
+                    console.warn(`[Import] El correo de credenciales NO se pudo enviar a: ${email}`);
+                }
             } catch (emailError) {
-                console.error(`Error enviando correo a ${email}`, emailError);
+                console.error(`[Import] Error fatal enviando correo a ${email}:`, emailError);
             }
 
         } catch (error) {

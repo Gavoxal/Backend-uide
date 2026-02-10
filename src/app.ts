@@ -36,7 +36,11 @@ app.addHook('onClose', async (instance) => {
 });
 
 // Plugins
-await app.register(cors);
+// Security - CORS configuration
+await app.register(cors, {
+    origin: process.env.ALLOWED_ORIGIN || true,
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
+});
 await app.register(multipart, {
     limits: {
         fileSize: 50 * 1024 * 1024 // 50MB
@@ -150,7 +154,10 @@ app.get('/', async (request, reply) => {
 // Run
 const start = async () => {
     try {
-        await app.listen({ port: 3000 });
+        await app.listen({
+            port: 3000,
+            host: 'localhost'
+        });
         console.log('Server running at http://localhost:3000');
         console.log('Documentation at http://localhost:3000/documentation');
     } catch (err) {

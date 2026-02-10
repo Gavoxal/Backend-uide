@@ -105,58 +105,90 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
     return {
         tools: [
             {
-                name: "solicitar_codigo",
-                description: "Paso 1: Solicita un código de autenticación que será enviado a tu correo electrónico.",
+                name: "solicitar_acceso",
+                description: "Paso 1: Solicita un código de autenticación que será enviado a tu correo electrónico institucional.",
                 inputSchema: {
                     type: "object",
                     properties: {
-                        email: { type: "string", description: "El correo electrónico institucional del usuario." }
+                        email: { type: "string", description: "Tu correo electrónico de la UIDE." }
                     },
                     required: ["email"]
                 }
             },
             {
-                name: "verificar_codigo",
-                description: "Paso 2: Verifica el código enviado al correo para obtener un token de sesión.",
+                name: "verificar_acceso",
+                description: "Paso 2: Ingresa el código recibido en tu correo para obtener tu token de sesión seguro.",
                 inputSchema: {
                     type: "object",
                     properties: {
                         email: { type: "string" },
-                        codigo: { type: "string", description: "El código de 6 dígitos recibido." }
+                        codigo: { type: "string", description: "Código de 6 caracteres." }
                     },
                     required: ["email", "codigo"]
                 }
             },
             {
-                name: "ver_mi_dashboard",
-                description: "Obtiene la información personalizada. Requiere autenticación previa.",
+                name: "ver_mi_estado_academico",
+                description: "Muestra tu resumen personalizado según tu rol (Director, Tutor, Estudiante). Tesis, propuestas, avances y notas.",
                 inputSchema: {
                     type: "object",
                     properties: {
-                        auth_token: {
-                            type: "string",
-                            description: "Token obtenido con verificar_codigo."
-                        },
-                        // Mantenemos estos para simular el contexto de RLS una vez autenticado,
-                        // o podríamos derivarlos del usuario autenticado si la lógica lo permite.
-                        // Por simplicidad y seguridad, validaremos que el token pertenezca al usuario real.
-                        // Pero RLS necesita variables de sesión. 
-                        // En este diseño: El token valida QUE PUEDES EJECUTAR. 
-                        // ¿De dónde sacamos el rol y ID? -> Deberíamos buscar el usuario por email en la DB.
+                        auth_token: { type: "string", description: "Tu token de sesión." }
                     },
                     required: ["auth_token"]
                 }
             },
             {
-                name: "listar_usuarios",
-                description: "Lista los usuarios registrados en el sistema. Requiere autenticación.",
+                name: "consultar_estudiantes",
+                description: "Director/Tutor: Lista estudiantes. El Director ve todos; el Tutor ve los asignados.",
                 inputSchema: {
                     type: "object",
                     properties: {
-                        auth_token: {
-                            type: "string",
-                            description: "Token obtenido con verificar_codigo."
-                        }
+                        auth_token: { type: "string" }
+                    },
+                    required: ["auth_token"]
+                }
+            },
+            {
+                name: "consultar_propuestas",
+                description: "Muestra las propuestas de tesis. El Director ve todas; el Estudiante ve las suyas.",
+                inputSchema: {
+                    type: "object",
+                    properties: {
+                        auth_token: { type: "string" }
+                    },
+                    required: ["auth_token"]
+                }
+            },
+            {
+                name: "consultar_prerrequisitos",
+                description: "Muestra los requisitos subidos. El Director ve los de todos; el Estudiante los suyos.",
+                inputSchema: {
+                    type: "object",
+                    properties: {
+                        auth_token: { type: "string" }
+                    },
+                    required: ["auth_token"]
+                }
+            },
+            {
+                name: "consultar_avances_y_notas",
+                description: "Tutor/Estudiante: Muestra el historial de avances semanales, actividades y calificaciones.",
+                inputSchema: {
+                    type: "object",
+                    properties: {
+                        auth_token: { type: "string" }
+                    },
+                    required: ["auth_token"]
+                }
+            },
+            {
+                name: "consultar_reuniones",
+                description: "Tutor/Estudiante: Lista las reuniones asignadas y sus detalles.",
+                inputSchema: {
+                    type: "object",
+                    properties: {
+                        auth_token: { type: "string" }
                     },
                     required: ["auth_token"]
                 }
@@ -170,246 +202,130 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
 // ==========================================
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const connection = await mysql.createConnection(DB_CONFIG);
-    console.error("[MCP] CallToolRequest received. Tool:", request.params.name);
+    console.error(`[MCP] Ejecutando: ${request.params.name}`);
 
     try {
-        // --- TOOL: SOLICITAR CODIGO ---
-        if (request.params.name === "solicitar_codigo") {
-            console.error("[MCP] Tool: solicitar_codigo called");
-            let { email } = request.params.arguments;
-            email = email.trim();
-            console.error(`[MCP] Tool: solicitar_codigo. Email: '${email}'`);
+        const { name, arguments: args } = request.params;
 
-            // 1. Verificar si existe el usuario (opcional, pero recomendado)
+        // --- AUTH: SOLICITAR ACCESO ---
+        if (name === "solicitar_acceso") {
+            const email = args.email.trim();
             const [users] = await connection.execute("SELECT id FROM usuarios WHERE correo_institucional = ?", [email]);
-            console.error(`[MCP] User search result count: ${users.length}`);
 
             if (users.length === 0) {
-                console.error(`[MCP] Error: User not found for email '${email}'`);
-                return {
-                    content: [{ type: "text", text: "Error: Correo no registrado en el sistema. Asegúrate de usar tu correo institucional." }]
-                };
+                return { content: [{ type: "text", text: "Error: Correo no registrado. Usa tu cuenta institucional." }] };
             }
 
-            // 1.5 Invalidate previous active codes for this email
-            await connection.execute(
-                "UPDATE mcp_auth SET expires_at = NOW() WHERE email = ? AND expires_at > NOW()",
-                [email]
-            );
-
-            // 2. Generar y guardar código
-            const codigo = generateCode();
-            // Expira en 15 mins
+            // Invalida anteriores y genera nuevo
+            await connection.execute("UPDATE mcp_auth SET expires_at = NOW() WHERE email = ? AND expires_at > NOW()", [email]);
+            const codigo = Math.random().toString(36).substring(2, 8).toUpperCase();
             const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
 
-            console.error(`[MCP] Generated code: ${codigo} for user ${email}`);
+            await connection.execute("INSERT INTO mcp_auth (email, codigo, expires_at) VALUES (?, ?, ?)", [email, codigo, expiresAt]);
 
-            await connection.execute(
-                "INSERT INTO mcp_auth (email, codigo, expires_at) VALUES (?, ?, ?)",
-                [email, codigo, expiresAt]
-            );
-
-            // 3. Enviar correo via email service
-            console.error(`[MCP] Attempting to send email...`);
-            const emailResult = await sendEmail(
-                email,
-                "Tu Código de Verificación MCP",
-                `Tu código es: ${codigo}\n\nÚsalo en la herramienta verificar_codigo.`
-            );
-            console.error(`[MCP] Email result:`, emailResult);
+            const emailResult = await sendEmail(email, "Código de Acceso Claude MCP", `Hola, tu código de acceso para Claude Desktop es: ${codigo}`);
 
             if (!emailResult.success) {
-                return {
-                    content: [{ type: "text", text: `Error enviando correo: ${emailResult.message}. Por favor, verifica la configuración de GMAIL_USER y GMAIL_PASS en el archivo .env` }]
-                };
+                return { content: [{ type: "text", text: `Error enviando correo: ${emailResult.message}` }] };
             }
 
-            return {
-                content: [{ type: "text", text: `Código enviado a ${email}. Revisa tu bandeja de entrada.` }]
-            };
+            return { content: [{ type: "text", text: `Código enviado a ${email}. Revísalo e ingrésalo en verificar_acceso.` }] };
         }
 
-        // --- TOOL: VERIFICAR CODIGO ---
-        else if (request.params.name === "verificar_codigo") {
-            let { email, codigo } = request.params.arguments;
-            email = email.trim();
-            codigo = codigo.trim();
-
-            console.error(`[MCP] Tool: verificar_codigo. Email: '${email}', Code: '${codigo}'`);
-
-            // 1. Buscar código válido, no expirado y NO usado
+        // --- AUTH: VERIFICAR ACCESO ---
+        if (name === "verificar_acceso") {
+            const { email, codigo } = args;
             const [rows] = await connection.execute(
-                `SELECT * FROM mcp_auth 
-                 WHERE email = ? AND codigo = ? AND expires_at > NOW() AND token IS NULL
-                 ORDER BY created_at DESC LIMIT 1`,
-                [email, codigo]
+                "SELECT id FROM mcp_auth WHERE email = ? AND codigo = ? AND expires_at > NOW() AND token IS NULL ORDER BY created_at DESC LIMIT 1",
+                [email.trim(), codigo.trim()]
             );
 
             if (rows.length === 0) {
-                console.error(`[MCP] Verification failed. Code not found/expired.`);
-                return {
-                    content: [{ type: "text", text: "Error: Código inválido o expirado." }]
-                };
+                return { content: [{ type: "text", text: "Código incorrecto o expirado." }] };
             }
 
-            // 2. Generar Token
-            const token = generateToken();
-            await connection.execute(
-                "UPDATE mcp_auth SET token = ? WHERE id = ?",
-                [token, rows[0].id]
-            );
-            console.error(`[MCP] Verification success. Token generated.`);
+            const token = crypto.randomBytes(24).toString('hex');
+            await connection.execute("UPDATE mcp_auth SET token = ? WHERE id = ?", [token, rows[0].id]);
 
-            return {
-                content: [{ type: "text", text: `Autenticación exitosa. Tu TOKEN es: ${token}\n\nUsa este token en 'ver_mi_dashboard' (parametro: auth_token).` }]
-            };
+            return { content: [{ type: "text", text: `¡Acceso concedido! Tu TOKEN es: ${token}\nCópialo para usar las demás herramientas.` }] };
         }
 
-        // --- TOOL: VER MI DASHBOARD ---
-        else if (request.params.name === "ver_mi_dashboard") {
-            const { auth_token } = request.params.arguments;
-
-            if (!auth_token) {
-                return { content: [{ type: "text", text: "Error: se requiere auth_token." }] };
-            }
-
-            // 1. Validar Token y obtener Email
-            const [authRows] = await connection.execute(
-                "SELECT email FROM mcp_auth WHERE token = ?",
-                [auth_token]
-            );
-
-            if (authRows.length === 0) {
-                return { content: [{ type: "text", text: "Error: Token inválido." }] };
-            }
-
-            const email = authRows[0].email;
-
-            // 2. Obtener datos del usuario
-            const [users] = await connection.execute(
-                "SELECT id, rol, nombres, apellidos, cedula FROM usuarios WHERE correo_institucional = ?",
-                [email]
-            );
-
-            if (users.length === 0) {
-                return { content: [{ type: "text", text: "Error: Usuario no encontrado." }] };
-            }
-
-            const usuario = users[0];
-
-            try {
-                // A. Establecer Contexto RLS
-                await setDbContext(connection, usuario.id, usuario.rol, usuario.cedula);
-
-                // B. Consultas Genéricas basadas en RLS
-                const [perfil] = await connection.execute("SELECT * FROM v_usuarios_rls WHERE id = ?", [usuario.id]);
-                const [propuestas] = await connection.execute("SELECT * FROM v_propuestas_rls");
-                const [actividades] = await connection.execute("SELECT * FROM v_actividades_rls");
-                const [notificaciones] = await connection.execute("SELECT * FROM v_notificaciones_rls LIMIT 5");
-
-                let dataResponse = {
-                    bienvenida: `Hola ${usuario.nombres} ${usuario.apellidos} (${usuario.rol})`,
-                    perfil: perfil[0],
-                    resumen: {
-                        propuestas_visibles: propuestas.length,
-                        actividades_asignadas: actividades.length
-                    },
-                    notificaciones_recientes: notificaciones
-                };
-
-                // Vistas específicas para Director o Estudiante
-                if (usuario.rol === 'ESTUDIANTE') {
-                    const [avances] = await connection.execute("SELECT * FROM v_avances_estudiante LIMIT 5");
-                    dataResponse.mis_avances = avances;
-                } else if (usuario.rol === 'DIRECTOR' || usuario.rol === 'COORDINADOR') {
-                    dataResponse.detalle_propuestas = propuestas.slice(0, 10); // Primeras 10
-                }
-
-                return {
-                    content: [{
-                        type: "text",
-                        text: JSON.stringify(dataResponse, null, 2)
-                    }]
-                };
-
-            } catch (innerError) {
-                throw innerError;
-            }
+        // --- VALIDACIÓN DE TOKEN GENÉRICA ---
+        const [auth] = await connection.execute("SELECT email FROM mcp_auth WHERE token = ?", [args.auth_token || ""]);
+        if (auth.length === 0) {
+            return { content: [{ type: "text", text: "Error: Token inválido. Debes autenticarte primero." }] };
         }
 
-        // --- TOOL: LISTAR USUARIOS ---
-        else if (request.params.name === "listar_usuarios") {
-            const { auth_token } = request.params.arguments;
+        const userEmail = auth[0].email;
+        const [users] = await connection.execute("SELECT id, rol, nombres, apellidos FROM usuarios WHERE correo_institucional = ?", [userEmail]);
+        if (users.length === 0) return { content: [{ type: "text", text: "Usuario no encontrado." }] };
 
-            if (!auth_token) {
-                return { content: [{ type: "text", text: "Error: Se requiere auth_token." }] };
+        const user = users[0];
+        // Establecer Contexto RLS
+        await setDbContext(connection, user.id, user.rol);
+
+        // --- DATA TOOLS ---
+        if (name === "ver_mi_estado_academico") {
+            let info = { usuario: user, resumen: {} };
+
+            if (user.rol === 'DIRECTOR') {
+                const [ests] = await connection.execute("SELECT COUNT(*) as cuenta FROM v_mcp_estudiantes");
+                const [props] = await connection.execute("SELECT COUNT(*) as cuenta FROM v_mcp_propuestas");
+                const [dev] = await connection.execute("SELECT COUNT(*) as cuenta FROM v_mcp_propuestas WHERE estado = 'APROBADA'");
+                info.resumen = { estudiantes_totales: ests[0].cuenta, propuestas_cargadas: props[0].cuenta, en_desarrollo_con_tutor: dev[0].cuenta };
+            } else if (user.rol === 'TUTOR' || user.rol === 'DOCENTE_INTEGRACION') {
+                const [tesis] = await connection.execute("SELECT COUNT(*) as cuenta FROM v_mcp_propuestas");
+                const [reus] = await connection.execute("SELECT COUNT(*) as cuenta FROM v_mcp_reuniones WHERE fecha >= CURDATE()");
+                info.resumen = { tesis_asignadas: tesis[0].cuenta, reuniones_pendientes: reus[0].cuenta };
+            } else if (user.rol === 'ESTUDIANTE') {
+                const [prop] = await connection.execute("SELECT titulo, estado FROM v_mcp_propuestas LIMIT 1");
+                const [avs] = await connection.execute("SELECT COUNT(DISTINCT semana) as semanas FROM v_mcp_actividades_avances WHERE fk_estudiante = ? AND evidencia_id IS NOT NULL", [user.id]);
+                info.resumen = { mi_propuesta: prop[0] || "Ninguna", semanas_completadas: avs[0].semanas };
             }
 
-            // 1. Validar Token
-            const [authRows] = await connection.execute(
-                "SELECT email FROM mcp_auth WHERE token = ?",
-                [auth_token]
-            );
-
-            if (authRows.length === 0) {
-                return { content: [{ type: "text", text: "Error: Token inválido." }] };
-            }
-
-            const email = authRows[0].email;
-
-            // 2. Obtener rol para RLS
-            const [users_auth] = await connection.execute(
-                "SELECT id, rol FROM usuarios WHERE correo_institucional = ?",
-                [email]
-            );
-
-            if (users_auth.length === 0) {
-                return { content: [{ type: "text", text: "Error: Usuario no encontrado." }] };
-            }
-
-            // 3. Set RLS Context
-            await setDbContext(connection, users_auth[0].id, users_auth[0].rol);
-
-            // 4. Obtener usuarios usando la VISTA RLS
-            const [users] = await connection.execute(
-                "SELECT id, nombres, apellidos, correo_institucional, rol FROM v_usuarios_rls ORDER BY apellidos ASC"
-            );
-
-            return {
-                content: [{
-                    type: "text",
-                    text: JSON.stringify(users, null, 2)
-                }]
-            };
+            return { content: [{ type: "text", text: JSON.stringify(info, null, 2) }] };
         }
-        else {
-            throw new Error("Herramienta no encontrada");
+
+        if (name === "consultar_estudiantes") {
+            const [rows] = await connection.execute("SELECT * FROM v_mcp_estudiantes ORDER BY apellidos ASC");
+            return { content: [{ type: "text", text: JSON.stringify(rows, null, 2) }] };
         }
+
+        if (name === "consultar_propuestas") {
+            const [rows] = await connection.execute("SELECT * FROM v_mcp_propuestas ORDER BY fecha_publicacion DESC");
+            return { content: [{ type: "text", text: JSON.stringify(rows, null, 2) }] };
+        }
+
+        if (name === "consultar_prerrequisitos") {
+            const [rows] = await connection.execute("SELECT * FROM v_mcp_prerequisitos");
+            return { content: [{ type: "text", text: JSON.stringify(rows, null, 2) }] };
+        }
+
+        if (name === "consultar_avances_y_notas") {
+            const [rows] = await connection.execute("SELECT * FROM v_mcp_actividades_avances ORDER BY semana ASC");
+            return { content: [{ type: "text", text: JSON.stringify(rows, null, 2) }] };
+        }
+
+        if (name === "consultar_reuniones") {
+            const [rows] = await connection.execute("SELECT * FROM v_mcp_reuniones ORDER BY fecha DESC");
+            return { content: [{ type: "text", text: JSON.stringify(rows, null, 2) }] };
+        }
+
+        throw new Error("Herramienta no implementada");
 
     } catch (error) {
-        return {
-            content: [{
-                type: "text",
-                text: `Error del Servidor: ${error.message}`,
-                isError: true
-            }]
-        };
+        console.error(`[MCP Error] ${error.message}`);
+        return { content: [{ type: "text", text: `Error: ${error.message}` }], isError: true };
     } finally {
         await connection.end();
     }
 });
 
-// ==========================================
-// 6. ARRANQUE DEL SERVIDOR
-// ==========================================
 async function main() {
     const transport = new StdioServerTransport();
     await server.connect(transport);
-    console.error(" MCP Server Titulacion (Auth Enabled) corriendo...");
+    console.error("🚀 Servidor MCP de Titulación UIDE (Multi-Rol) Activo");
 }
 
-main().catch((error) => {
-    console.error("Fatal error in main:", error);
-    process.exit(1);
-});
+main().catch(console.error);
 

@@ -17,7 +17,17 @@ const transporter = nodemailer.createTransport({
     }
 });
 
+// Verify connection configuration
+transporter.verify(function (error: Error | null, success: boolean) {
+    if (error) {
+        console.error('❌ Error de conexión SMTP:', error);
+    } else {
+        console.log('✅ Servidor de correo listo para enviar mensajes');
+    }
+});
+
 export const sendCredentialsEmail = async (to: string, nombre: string, clave: string) => {
+    console.log(`📧 Preparando envío de credenciales para: ${to}`);
     try {
         const mailOptions = {
             from: `"Sistema de Titulación UIDE" <${process.env.GMAIL_USER}>`,
@@ -41,10 +51,10 @@ export const sendCredentialsEmail = async (to: string, nombre: string, clave: st
         };
 
         const info = await transporter.sendMail(mailOptions);
-        console.log(`📧 Correo enviado a ${to}: ${info.messageId}`);
+        console.log(`✅ Correo enviado exitosamente a ${to}. ID: ${info.messageId}`);
         return true;
     } catch (error) {
-        console.error('❌ Error enviando correo:', error);
+        console.error(`❌ Fallo crítico al enviar correo a ${to}:`, error);
         return false;
     }
 };

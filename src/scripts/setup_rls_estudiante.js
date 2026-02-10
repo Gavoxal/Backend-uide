@@ -1,11 +1,10 @@
-
 import mysql from 'mysql2/promise';
 
 const DB_CONFIG = {
     host: 'localhost',
     user: 'root',
     password: 'root',
-    database: 'proyectotesis', // Corrected DB name
+    database: 'proyectouide',
     multipleStatements: true
 };
 
@@ -53,7 +52,6 @@ async function setupEstudianteRLS() {
         // 3. Vista de propuestas
         console.log('📊 Creando vista v_propuestas_estudiante...');
         await connection.query(`DROP VIEW IF EXISTS v_propuestas_estudiante;`);
-        // Updated to link areas_conocimiento and trabajo_titulacion
         await connection.query(`
             CREATE VIEW v_propuestas_estudiante AS
             SELECT 
@@ -61,16 +59,14 @@ async function setupEstudianteRLS() {
                 p.titulo,
                 p.objetivos,
                 p.problematica,
-                ac.nombre AS area_investigacion,
+                p.area_investigacion,
                 p.estado,
-                p.fecha_publicacion AS fecha_aprobacion,
+                p.aprobado,
                 CONCAT(t.nombres, ' ', t.apellidos) AS tutor_nombre,
                 t.correo_institucional AS tutor_correo
             FROM propuestas p
             INNER JOIN usuarios e ON p.fk_estudiante = e.id
-            LEFT JOIN areas_conocimiento ac ON p.area_conocimiento_id = ac.id
-            LEFT JOIN trabajo_titulacion tt ON p.id = tt.propuestas_id
-            LEFT JOIN usuarios t ON tt.fk_tutor_id = t.id
+            LEFT JOIN usuarios t ON p.tutor_id = t.id
             WHERE e.cedula COLLATE utf8mb4_unicode_ci = get_student_cedula() COLLATE utf8mb4_unicode_ci;
         `);
 
@@ -80,17 +76,17 @@ async function setupEstudianteRLS() {
         await connection.query(`
             CREATE VIEW v_actividades_estudiante AS
             SELECT 
-                a.id AS id,
+                a.idActividades AS id,
                 a.nombre,
                 a.descripcion,
                 p.titulo AS propuesta_titulo,
                 COUNT(ev.id) AS evidencias_entregadas
-            FROM actividades a
-            INNER JOIN propuestas p ON a.propuesta_id = p.id
+            FROM Actividades a
+            INNER JOIN propuestas p ON a.propuestas_id = p.id
             INNER JOIN usuarios e ON p.fk_estudiante = e.id
-            LEFT JOIN evidencia ev ON a.id = ev.actividad_id
+            LEFT JOIN Evidencia ev ON a.idActividades = ev.Actividades_idActividades
             WHERE e.cedula COLLATE utf8mb4_unicode_ci = get_student_cedula() COLLATE utf8mb4_unicode_ci
-            GROUP BY a.id, a.nombre, a.descripcion, p.titulo;
+            GROUP BY a.idActividades, a.nombre, a.descripcion, p.titulo;
         `);
 
         // 5. Vista de tareas pendientes
@@ -99,16 +95,16 @@ async function setupEstudianteRLS() {
         await connection.query(`
             CREATE VIEW v_tareas_pendientes_estudiante AS
             SELECT 
-                a.id AS id,
+                a.idActividades AS id,
                 a.nombre AS actividad,
                 a.descripcion,
                 p.titulo AS propuesta,
                 COALESCE(ev.estado, 'NO_ENTREGADO') AS estado,
                 ev.fecha_entrega AS ultima_entrega
-            FROM actividades a
-            INNER JOIN propuestas p ON a.propuesta_id = p.id
+            FROM Actividades a
+            INNER JOIN propuestas p ON a.propuestas_id = p.id
             INNER JOIN usuarios e ON p.fk_estudiante = e.id
-            LEFT JOIN evidencia ev ON a.id = ev.actividad_id
+            LEFT JOIN Evidencia ev ON a.idActividades = ev.Actividades_idActividades
             WHERE e.cedula COLLATE utf8mb4_unicode_ci = get_student_cedula() COLLATE utf8mb4_unicode_ci
               AND (ev.estado IS NULL OR ev.estado = 'NO_ENTREGADO');
         `);
@@ -128,9 +124,9 @@ async function setupEstudianteRLS() {
                 ev.calificacion,
                 a.nombre AS actividad_nombre,
                 p.titulo AS propuesta_titulo
-            FROM evidencia ev
-            INNER JOIN actividades a ON ev.actividad_id = a.id
-            INNER JOIN propuestas p ON a.propuesta_id = p.id
+            FROM Evidencia ev
+            INNER JOIN Actividades a ON ev.Actividades_idActividades = a.idActividades
+            INNER JOIN propuestas p ON a.propuestas_id = p.id
             INNER JOIN usuarios e ON p.fk_estudiante = e.id
             WHERE e.cedula COLLATE utf8mb4_unicode_ci = get_student_cedula() COLLATE utf8mb4_unicode_ci
             ORDER BY ev.fecha_entrega DESC;
@@ -147,17 +143,14 @@ async function setupEstudianteRLS() {
             'v_avances_estudiante'
         ];
 
-        // Create user if not exists (Basic check, usually idempotent grant works)
-        await connection.query(`CREATE USER IF NOT EXISTS 'mcp_agent'@'%' IDENTIFIED BY 'mcp_password';`);
-
         for (const vista of vistas) {
             await connection.query(`
-                GRANT SELECT ON \`proyectotesis\`.${vista} TO 'mcp_agent'@'%';
+                GRANT SELECT ON \`proyectouide\`.${vista} TO 'mcp_agent'@'%';
             `);
         }
 
         await connection.query(`
-            GRANT EXECUTE ON FUNCTION \`proyectotesis\`.get_student_cedula TO 'mcp_agent'@'%';
+            GRANT EXECUTE ON FUNCTION \`proyectouide\`.get_student_cedula TO 'mcp_agent'@'%';
         `);
 
         await connection.query('FLUSH PRIVILEGES;');
@@ -170,6 +163,7 @@ async function setupEstudianteRLS() {
         console.log('   ✓ v_tareas_pendientes_estudiante');
         console.log('   ✓ v_avances_estudiante');
         console.log('\n🔐 Permisos asignados a: mcp_agent');
+        console.log('\n🚀 Próximo paso: Extender el servidor MCP en src/mcp-server.js\n');
 
     } catch (error) {
         console.error('❌ Error:', error.message);

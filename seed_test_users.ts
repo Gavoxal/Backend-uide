@@ -1,5 +1,6 @@
 
 import { PrismaClient } from '@prisma/client';
+import 'dotenv/config';
 import bcrypt from 'bcrypt';
 
 const prisma = new PrismaClient();
@@ -9,14 +10,43 @@ async function main() {
 
     const passwordHash = await bcrypt.hash('password123', 10);
 
+    // 1. crear director
+    const directorData = {
+        cedula: '1720000001',
+        nombres: 'Lorena ',
+        apellidos: 'Conde',
+        correoInstitucional: 'ferchoc1423@gmail.com',
+        rol: 'DIRECTOR' as const,
+    };
+
+    const passwordAuth = await bcrypt.hash('director123', 10);
+
+    const directorUser = await prisma.usuario.upsert({
+        where: { correoInstitucional: directorData.correoInstitucional },
+        update: directorData,
+        create: directorData,
+    });
+
+    await prisma.auth.upsert({
+        where: { username: directorData.correoInstitucional },
+        update: { password: passwordAuth },
+        create: {
+            username: directorData.correoInstitucional,
+            password: passwordAuth,
+            usuarioId: directorUser.id,
+        },
+    });
+
     // 2. Crear Tutor
     const tutorData = {
-        cedula: '1789888888',
-        nombres: 'Tutor',
-        apellidos: 'De Prueba',
-        correoInstitucional: 'tutor1@test.com',
+        cedula: '1720000002',
+        nombres: 'Charlie',
+        apellidos: 'Cardenas',
+        correoInstitucional: 'gavo3212@gmail.com',
         rol: 'TUTOR' as const,
     };
+
+    const passwordTutor = await bcrypt.hash('tutor123', 10);
 
     const tutorUser = await prisma.usuario.upsert({
         where: { correoInstitucional: tutorData.correoInstitucional },
@@ -26,10 +56,10 @@ async function main() {
 
     await prisma.auth.upsert({
         where: { username: tutorData.correoInstitucional },
-        update: { password: passwordHash },
+        update: { password: passwordTutor },
         create: {
             username: tutorData.correoInstitucional,
-            password: passwordHash,
+            password: passwordTutor,
             usuarioId: tutorUser.id,
         },
     });
@@ -50,7 +80,7 @@ async function main() {
         }
     });
 
-    console.log('✅ Tutor creado: tutor1@test.com / password123');
+    console.log('✅ Usuarios creados: ferchoc1423@gmail.com/director123, gavo3212@gmail.com/tutor123');
 
 }
 

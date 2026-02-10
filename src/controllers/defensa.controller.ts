@@ -1,4 +1,5 @@
 import { FastifyReply, FastifyRequest } from 'fastify';
+import fs from 'fs';
 import { sendDefenseNotificationEmail } from '../services/email.service.js';
 import { createInternalNotification } from './notificacion.controller.js';
 
@@ -12,7 +13,10 @@ import { createInternalNotification } from './notificacion.controller.js';
 
 // Helper function to check user role
 const checkRole = (user: any, allowedRoles: string[]) => {
-    return allowedRoles.includes(user.rol);
+    const userRole = user?.rol?.toUpperCase()?.trim();
+    const logMsg = `[DEBUG ${new Date().toISOString()}] user.rol=${user?.rol}, normalized=${userRole}, user=${JSON.stringify(user)}, allowed=${allowedRoles}\n`;
+    fs.appendFileSync('auth_debug.log', logMsg);
+    return allowedRoles.includes(userRole);
 };
 
 // ============================================
@@ -148,7 +152,9 @@ export const getDefensaPrivadaByPropuesta = async (request: FastifyRequest, repl
         const isParticipant = defensa.participantes.some(p => p.usuarioId === user.id);
 
         if (!isAdmin && !isStudent && !isParticipant) {
-            return reply.code(403).send({ message: 'No tiene permiso para ver esta defensa' });
+            const errorMsg = `No tiene permiso para ver esta defensa. Su rol es: ${user?.rol}`;
+            console.error(`[403 ERROR] ${errorMsg} (User ID: ${user?.id})`);
+            return reply.code(403).send({ message: errorMsg, rol: user?.rol });
         }
 
         return defensa;
@@ -533,7 +539,9 @@ export const createDefensaPublica = async (request: FastifyRequest, reply: Fasti
     try {
         // Verificar permisos
         if (!checkRole(user, ['DIRECTOR', 'COORDINADOR'])) {
-            return reply.code(403).send({ message: 'Solo directores y coordinadores pueden programar defensas' });
+            const msg = `Solo directores y coordinadores pueden programar defensas públicas. Su rol: ${user?.rol}`;
+            console.error(`[403 ERROR] ${msg} (User ID: ${user?.id})`);
+            return reply.code(403).send({ message: msg, rol: user?.rol });
         }
 
         // Verificar que existe defensa privada aprobada

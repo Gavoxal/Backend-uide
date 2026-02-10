@@ -52,6 +52,14 @@ export const getMisEstudiantes = async (request: FastifyRequest, reply: FastifyR
                 where: { actividad: { propuestaId: p.id } }
             });
 
+            // Contar actividades de tipo TUTORIA para el contador de semanas
+            const countActividadesTutoria = await prisma.actividad.count({
+                where: {
+                    propuestaId: p.id,
+                    tipo: 'TUTORIA'
+                }
+            });
+
             const ultimaEvidencia = actividades
                 .flatMap(a => a.evidencias)
                 .sort((a, b) => b.fechaEntrega.getTime() - a.fechaEntrega.getTime())[0];
@@ -90,11 +98,12 @@ export const getMisEstudiantes = async (request: FastifyRequest, reply: FastifyR
                 },
                 actividadResumen: {
                     totalEvidencias: countEvidencias,
+                    totalActividadesTutoria: countActividadesTutoria, // Nuevo contador vinculado
                     ultimaFecha: ultimaEvidencia?.fechaEntrega || p.fechaPublicacion,
                     ultimoContenido: ultimaEvidencia?.contenido || 'Sin entregas aún'
                 },
                 semanaActual: semanaActual,
-                totalSemanas: 15 // Valor por defecto o configurable
+                totalSemanas: 16 // Estandarizado a 16
             };
         }));
 
