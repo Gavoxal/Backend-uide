@@ -33,7 +33,7 @@ if (process.env.GMAIL_USER) {
 // Función para obtener configuración de la base de datos desde DATABASE_URL
 function getDbConfigFromUrl() {
     if (!process.env.DATABASE_URL) {
-        console.error("DATABASE_URL no definida, usando fallback inseguro o limitado.");
+        console.error("DATABASE_URL no definida, usando fallback.");
         return {
             host: 'localhost',
             user: 'mcp_agent',
@@ -43,13 +43,21 @@ function getDbConfigFromUrl() {
     }
     try {
         const url = new URL(process.env.DATABASE_URL);
-        return {
+        const config = {
             host: url.hostname,
             user: url.username,
             password: url.password,
             database: url.pathname.substring(1),
-            port: url.port ? parseInt(url.port) : 3306
+            port: url.port ? parseInt(url.port) : 3306,
+            multipleStatements: true
         };
+
+        // Soporte para SSL en Aurora RDS
+        if (process.env.DATABASE_URL.includes('sslmode=REQUIRED')) {
+            config.ssl = { rejectUnauthorized: false };
+        }
+
+        return config;
     } catch (e) {
         console.error("Error parseando DATABASE_URL", e);
         return {

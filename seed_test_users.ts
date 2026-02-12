@@ -7,46 +7,15 @@ const prisma = new PrismaClient();
 
 async function main() {
     console.log('🌱 Sembrando usuarios de prueba (Director y Tutor)...');
-
-    const passwordHash = await bcrypt.hash('password123', 10);
-
-    // 1. crear director
-    const directorData = {
-        cedula: '1720000001',
-        nombres: 'Lorena ',
-        apellidos: 'Conde',
-        correoInstitucional: 'ferchoc1423@gmail.com',
-        rol: 'DIRECTOR' as const,
-    };
-
-    const passwordAuth = await bcrypt.hash('director123', 10);
-
-    const directorUser = await prisma.usuario.upsert({
-        where: { correoInstitucional: directorData.correoInstitucional },
-        update: directorData,
-        create: directorData,
-    });
-
-    await prisma.auth.upsert({
-        where: { username: directorData.correoInstitucional },
-        update: { password: passwordAuth },
-        create: {
-            username: directorData.correoInstitucional,
-            password: passwordAuth,
-            usuarioId: directorUser.id,
-        },
-    });
-
-    // 2. Crear Tutor
+    // 1. crear docente de integracion
     const tutorData = {
-        cedula: '1720000002',
-        nombres: 'Charlie',
-        apellidos: 'Cardenas',
-        correoInstitucional: 'gavo3212@gmail.com',
-        rol: 'TUTOR' as const,
+        cedula: '1727000801',
+        nombres: 'Dario',
+        apellidos: 'Valarezo',
+        correoInstitucional: 'davalarezole@uide.edu.ec',
+        rol: 'COORDINADOR' as const,
     };
-
-    const passwordTutor = await bcrypt.hash('tutor123', 10);
+    const passwordAuth = await bcrypt.hash('cordinador123', 10);
 
     const tutorUser = await prisma.usuario.upsert({
         where: { correoInstitucional: tutorData.correoInstitucional },
@@ -56,15 +25,15 @@ async function main() {
 
     await prisma.auth.upsert({
         where: { username: tutorData.correoInstitucional },
-        update: { password: passwordTutor },
+        update: { password: passwordAuth },
         create: {
             username: tutorData.correoInstitucional,
-            password: passwordTutor,
+            password: passwordAuth,
             usuarioId: tutorUser.id,
         },
     });
 
-    // Perfil del Tutor
+    // 1.2. informacion del docente de integracion
     await prisma.tutorPerfil.upsert({
         where: { usuarioId: tutorUser.id },
         update: {
@@ -80,7 +49,7 @@ async function main() {
         }
     });
 
-    console.log('✅ Usuarios creados: ferchoc1423@gmail.com/director123, gavo3212@gmail.com/tutor123');
+    console.log('✅ Usuarios creados: davalarezole@uide.edu.ec/docente123');
 
 }
 

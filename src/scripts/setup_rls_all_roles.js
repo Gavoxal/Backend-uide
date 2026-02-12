@@ -7,16 +7,39 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 dotenv.config({ path: path.join(__dirname, '../../.env') });
 
-const DB_CONFIG = {
-    host: 'localhost',
-    user: 'root',
-    password: 'root',
-    database: 'gradex',
-    multipleStatements: true
-};
+// Configuración de la base de datos desde el .env
+const db_url = process.env.DATABASE_URL;
+let DB_CONFIG;
+
+if (db_url) {
+    // Parsear DATABASE_URL simple (mysql://user:pass@host:port/db)
+    const matches = db_url.match(/mysql:\/\/([^:]+):([^@]+)@([^:]+):(\d+)\/([^?]+)/);
+    if (matches) {
+        DB_CONFIG = {
+            user: matches[1],
+            password: matches[2],
+            host: matches[3],
+            port: matches[4],
+            database: matches[5],
+            multipleStatements: true,
+            ssl: db_url.includes('sslmode=REQUIRED') ? { rejectUnauthorized: false } : undefined
+        };
+    }
+}
+
+// Fallback a config local si no hay URL o falla el parseo
+if (!DB_CONFIG) {
+    DB_CONFIG = {
+        host: process.env.DB_HOST || 'localhost',
+        user: process.env.DB_USER || 'root',
+        password: process.env.DB_PASSWORD || 'root',
+        database: process.env.DB_NAME || 'gradex',
+        multipleStatements: true
+    };
+}
 
 async function setupGlobalRLS() {
-    console.log('🚀 Configurando RLS Global para todos los roles...\n');
+    console.log(`🚀 Conectando a ${DB_CONFIG.host} para configurar RLS Global...\n`);
 
     const connection = await mysql.createConnection(DB_CONFIG);
 

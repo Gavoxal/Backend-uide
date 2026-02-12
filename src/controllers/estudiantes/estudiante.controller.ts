@@ -175,16 +175,16 @@ export const importarEstudiantes = async (request: FastifyRequest, reply: Fastif
             try {
                 const emailSent = await sendCredentialsEmail(email, nombreCompleto, plainPassword);
                 if (emailSent) {
-                    console.log(`[Import] Credenciales enviadas a: ${email}`);
+                    request.log.info(`[Import] Credenciales enviadas a: ${email}`);
                 } else {
-                    console.warn(`[Import] El correo de credenciales NO se pudo enviar a: ${email}`);
+                    request.log.warn(`[Import] El correo de credenciales NO se pudo enviar a: ${email}`);
                 }
             } catch (emailError) {
-                console.error(`[Import] Error fatal enviando correo a ${email}:`, emailError);
+                request.log.error(emailError, `[Import] Error fatal enviando correo a ${email}:`);
             }
 
         } catch (error) {
-            console.error('Error importing row:', error);
+            request.log.error(error, 'Error importing row:');
             resultados.errores.push({ row, error: 'Error al guardar en BD: ' + (error as Error).message });
         }
     }

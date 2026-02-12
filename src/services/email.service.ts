@@ -43,7 +43,7 @@ export const sendCredentialsEmail = async (to: string, nombre: string, clave: st
                         <p style="margin: 5px 0;"><strong>Contraseña:</strong> ${clave}</p>
                     </div>
                     <p>Por favor, ingrese al sistema y cambie su contraseña lo antes posible por seguridad.</p>
-                    <a href="https://grade-x.online/login" style="display: block; width: fit-content; margin: 20px auto; padding: 10px 20px; background-color: #d32f2f; color: white; text-decoration: none; border-radius: 5px;">Ingresar al Sistema</a>
+                    <a href="https://grade-x.online/ingreso" style="display: block; width: fit-content; margin: 20px auto; padding: 10px 20px; background-color: #d32f2f; color: white; text-decoration: none; border-radius: 5px;">Ingresar al Sistema</a>
                     <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;">
                     <p style="font-size: 12px; color: #757575; text-align: center;">Este es un mensaje automático, por favor no responder.</p>
                 </div>
@@ -74,7 +74,7 @@ export const sendPlatformAccessEmail = async (to: string, nombre: string) => {
                         <p style="margin: 0; color: #1b5e20;">Su cuenta ha sido habilitada para crear y gestionar su propuesta de titulación en la plataforma.</p>
                     </div>
                     <p>Ya puede acceder a todas las funcionalidades del sistema.</p>
-                    <a href="https://grade-x.online/ingreso" style="display: block; width: fit-content; margin: 20px auto; padding: 10px 20px; background-color: #2e7d32; color: white; text-decoration: none; border-radius: 5px;">Ir a la Plazaforma</a>
+                    <a href="https://grade-x.online/ingreso" style="display: block; width: fit-content; margin: 20px auto; padding: 10px 20px; background-color: #2e7d32; color: white; text-decoration: none; border-radius: 5px;">Ir a la Plataforma</a>
                     <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;">
                     <p style="font-size: 12px; color: #757575; text-align: center;">Sistema de Gestión de Titulación UIDE</p>
                 </div>
@@ -101,7 +101,7 @@ export const sendProposalsCompletedEmail = async (to: string, nombreDirector: st
                     <h2 style="color: #1565c0; text-align: center;">Propuestas Completadas</h2>
                     <p>Estimado(a) <strong>${nombreDirector}</strong>,</p>
                     <p>El estudiante <strong>${nombreEstudiante}</strong> ha completado el envío de sus 3 propuestas de titulación.</p>
-                    <div style="background-color: #e3f2fd; padding: 15px; border-radius: 5px; margin: 20px 0; border-left: 5px solid #1565c0;">
+                    <div style="background-color: #070707ff; padding: 15px; border-radius: 5px; margin: 20px 0; border-left: 5px solid #1565c0;">
                         <p style="margin: 0; color: #0d47a1;">Las propuestas están listas para su revisión en la plataforma.</p>
                     </div>
                     <a href="https://grade-x.online/director/proposals" style="display: block; width: fit-content; margin: 20px auto; padding: 10px 20px; background-color: #1565c0; color: white; text-decoration: none; border-radius: 5px;">Revisar Propuestas</a>

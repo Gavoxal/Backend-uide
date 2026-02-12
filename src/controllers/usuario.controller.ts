@@ -208,7 +208,6 @@ export const bulkCreateUsuarios = async (request: FastifyRequest, reply: Fastify
         return reply.code(400).send({ message: 'Formato inválido. Se espera un array "usuarios".' });
     }
 
-    console.log('📦 Bulk Upload Recibido. Cantidad:', usuarios.length);
 
     const resultados = {
         exitosos: [] as any[],
@@ -229,7 +228,6 @@ export const bulkCreateUsuarios = async (request: FastifyRequest, reply: Fastify
 
                 // Validar campos requeridos
                 if (!cedula || !nombres || !apellidos || !correo) {
-                    console.log(`[BULK] Faltan campos para Cédula: ${cedula}, Correo: ${correo}`);
                     resultados.fallidos.push(cedula || 'desconocido');
                     resultados.detalles.fallidos.push({
                         cedula: cedula || 'desconocido',
@@ -242,7 +240,6 @@ export const bulkCreateUsuarios = async (request: FastifyRequest, reply: Fastify
                 const safeCorreo = correo.toString().trim();
                 const safeCedula = cedula.toString().trim();
 
-                console.log(`[BULK] Procesando: ${safeCedula} - ${safeCorreo}`);
 
                 // Verificar si ya existe
                 const existente = await prisma.usuario.findFirst({
@@ -255,7 +252,6 @@ export const bulkCreateUsuarios = async (request: FastifyRequest, reply: Fastify
                 });
 
                 if (existente) {
-                    console.log(`[BULK] USUARIO EXISTE (ID: ${existente.id}). Omitiendo...`);
                     resultados.omitidos.push(safeCedula);
                     resultados.detalles.omitidos.push({
                         cedula: safeCedula,
@@ -264,7 +260,6 @@ export const bulkCreateUsuarios = async (request: FastifyRequest, reply: Fastify
                     });
                     continue;
                 } else {
-                    console.log(`[BULK] Usuario NO encontrado. Creando...`);
                 }
 
                 // Generar contraseña aleatoria si no viene (o forzarla siempre)
@@ -316,13 +311,11 @@ export const bulkCreateUsuarios = async (request: FastifyRequest, reply: Fastify
                     }
                 });
 
-                console.log(`[BULK] Usuario Creado: ${nuevoUsuario.id}`);
                 resultados.exitosos.push(safeCedula);
                 resultados.detalles.exitosos.push(nuevoUsuario);
 
                 // Enviar correo con la contraseña generada
                 try {
-                    console.log(`[BULK] Enviando correo a ${safeCorreo}...`);
                     await sendCredentialsEmail(safeCorreo, `${nombres} ${apellidos}`, rawPassword);
                 } catch (emailError) {
                     console.error(`Error enviando correo a ${safeCorreo}`, emailError);
@@ -338,7 +331,6 @@ export const bulkCreateUsuarios = async (request: FastifyRequest, reply: Fastify
             }
         }
 
-        console.log(`✅ Carga finalizada: ${resultados.exitosos.length} creados, ${resultados.omitidos.length} omitidos, ${resultados.fallidos.length} fallidos`);
         return reply.code(200).send(resultados);
 
     } catch (error: any) {
@@ -392,5 +384,73 @@ export const changePassword = async (request: FastifyRequest, reply: FastifyRepl
     } catch (error) {
         request.log.error(error);
         return reply.code(500).send({ message: 'Error al cambiar la contraseña' });
+    }
+};
+
+export const getProfile = async (request: FastifyRequest, reply: FastifyReply) => {
+    const prisma = request.server.prisma;
+    const user = request.user as any;
+
+    try {
+        const usuario = await prisma.usuario.findUnique({
+            where: { id: Number(user.id) },
+            include: {
+                tutorPerfil: true,
+                estudiantePerfil: true
+            }
+        });
+
+        if (!usuario) {
+            return reply.code(404).send({ message: 'Usuario no encontrado' });
+        }
+
+        return reply.code(200).send(usuario);
+    } catch (error) {
+        request.log.error(error);
+        return reply.code(500).send({ message: 'Error obteniendo perfil' });
+    }
+};
+
+export const updateProfile = async (request: FastifyRequest, reply: FastifyReply) => {
+    const prisma = request.server.prisma;
+    const user = request.user as any;
+    const { cedula, nombres, apellidos, titulo, celular, sede, departamento, especialidad } = request.body as any;
+
+    try {
+        const updatedUsuario = await prisma.usuario.update({
+            where: { id: Number(user.id) },
+            data: {
+                cedula: cedula || undefined,
+                nombres: nombres || undefined,
+                apellidos: apellidos || undefined,
+                tutorPerfil: {
+                    upsert: {
+                        create: {
+                            titulo,
+                            celular,
+                            sede,
+                            departamento,
+                            especialidad
+                        },
+                        update: {
+                            titulo,
+                            celular,
+                            sede,
+                            departamento,
+                            especialidad
+                        }
+                    }
+                }
+            },
+            include: {
+                tutorPerfil: true,
+                estudiantePerfil: true
+            }
+        });
+
+        return reply.code(200).send(updatedUsuario);
+    } catch (error) {
+        request.log.error(error);
+        return reply.code(500).send({ message: 'Error actualizando el perfil' });
     }
 };

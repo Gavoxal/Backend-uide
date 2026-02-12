@@ -14,8 +14,6 @@ import { createInternalNotification } from './notificacion.controller.js';
 // Helper function to check user role
 const checkRole = (user: any, allowedRoles: string[]) => {
     const userRole = user?.rol?.toUpperCase()?.trim();
-    const logMsg = `[DEBUG ${new Date().toISOString()}] user.rol=${user?.rol}, normalized=${userRole}, user=${JSON.stringify(user)}, allowed=${allowedRoles}\n`;
-    fs.appendFileSync('auth_debug.log', logMsg);
     return allowedRoles.includes(userRole);
 };
 
@@ -153,7 +151,6 @@ export const getDefensaPrivadaByPropuesta = async (request: FastifyRequest, repl
 
         if (!isAdmin && !isStudent && !isParticipant) {
             const errorMsg = `No tiene permiso para ver esta defensa. Su rol es: ${user?.rol}`;
-            console.error(`[403 ERROR] ${errorMsg} (User ID: ${user?.id})`);
             return reply.code(403).send({ message: errorMsg, rol: user?.rol });
         }
 
@@ -261,7 +258,6 @@ export const updateDefensaPrivada = async (request: FastifyRequest, reply: Fasti
  * Acceso: DIRECTOR, COORDINADOR
  */
 export const addParticipanteDefensaPrivada = async (request: FastifyRequest, reply: FastifyReply) => {
-    console.log('DEBUG: Iniciando addParticipanteDefensaPrivada');
     const prisma = request.server.prisma;
     const user = request.user as any;
     const { evaluacionId } = request.params as any;
@@ -296,10 +292,8 @@ export const addParticipanteDefensaPrivada = async (request: FastifyRequest, rep
             where: { id: Number(evaluacionId) }
         });
         if (!checkEval) {
-            console.error('DEBUG: Evaluación no encontrada:', evaluacionId);
             return reply.code(404).send({ message: 'Evaluación de defensa no encontrada' });
         }
-        console.log('DEBUG: Procediendo con upsert para participante:', usuarioId);
         const participante = await prisma.participanteDefensaPrivada.upsert({
             where: {
                 evaluacionId_usuarioId: {
@@ -370,7 +364,6 @@ export const addParticipanteDefensaPrivada = async (request: FastifyRequest, rep
 
         return reply.code(201).send(participante);
     } catch (error: any) {
-        console.error('DEBUG ERROR DETALLADO:', error);
         request.log.error(error);
         return reply.code(500).send({ message: 'Error agregando participante: ' + (error.message || 'Error desconocido') });
     }
@@ -540,7 +533,6 @@ export const createDefensaPublica = async (request: FastifyRequest, reply: Fasti
         // Verificar permisos
         if (!checkRole(user, ['DIRECTOR', 'COORDINADOR'])) {
             const msg = `Solo directores y coordinadores pueden programar defensas públicas. Su rol: ${user?.rol}`;
-            console.error(`[403 ERROR] ${msg} (User ID: ${user?.id})`);
             return reply.code(403).send({ message: msg, rol: user?.rol });
         }
 
@@ -765,7 +757,6 @@ export const updateDefensaPublica = async (request: FastifyRequest, reply: Fasti
  * Acceso: DIRECTOR, COORDINADOR
  */
 export const addParticipanteDefensaPublica = async (request: FastifyRequest, reply: FastifyReply) => {
-    console.log('DEBUG: Iniciando addParticipanteDefensaPublica');
     const prisma = request.server.prisma;
     const user = request.user as any;
     const { evaluacionId } = request.params as any;
@@ -800,10 +791,8 @@ export const addParticipanteDefensaPublica = async (request: FastifyRequest, rep
             where: { id: Number(evaluacionId) }
         });
         if (!checkEval) {
-            console.error('DEBUG: Evaluación no encontrada:', evaluacionId);
             return reply.code(404).send({ message: 'Evaluación de defensa no encontrada' });
         }
-        console.log('DEBUG: Procediendo con upsert para participante:', usuarioId);
         const participante = await prisma.participanteDefensaPublica.upsert({
             where: {
                 evaluacionId_usuarioId: {
@@ -874,7 +863,6 @@ export const addParticipanteDefensaPublica = async (request: FastifyRequest, rep
 
         return reply.code(201).send(participante);
     } catch (error: any) {
-        console.error('DEBUG ERROR DETALLADO:', error);
         request.log.error(error);
         return reply.code(500).send({ message: 'Error agregando participante: ' + (error.message || 'Error desconocido') });
     }

@@ -116,10 +116,19 @@ export const createPropuesta = async (request: FastifyRequest, reply: FastifyRep
                 }
             });
 
+            // Obtener nombre completo del estudiante desde la BD para mayor precisión
+            const estudianteFull = await prisma.usuario.findUnique({
+                where: { id: usuario.id },
+                select: { nombres: true, apellidos: true }
+            });
+            const nombreCompletoEstudiante = estudianteFull
+                ? `${estudianteFull.nombres} ${estudianteFull.apellidos}`
+                : `${usuario.nombres} ${usuario.apellidos}`;
+
             // Crear notificaciones en BD
             const notificacionesData = autoridades.map(auth => ({
                 usuarioId: auth.id,
-                mensaje: `El estudiante ${usuario.nombres} ${usuario.apellidos} ha completado el envío de sus 3 propuestas de titulación.`,
+                mensaje: `El estudiante ${nombreCompletoEstudiante} ha completado el envío de sus 3 propuestas de titulación.`,
                 leido: false
             }));
 
@@ -130,12 +139,15 @@ export const createPropuesta = async (request: FastifyRequest, reply: FastifyRep
             }
 
             // Enviar correos a autoridades
-            // Import dinámico si es necesario o asumir que ya está importado arriba (lo añadiré)
             const { sendProposalsCompletedEmail } = await import('../services/email.service.js');
 
             for (const auth of autoridades) {
                 if (auth.correoInstitucional) {
-                    await sendProposalsCompletedEmail(auth.correoInstitucional, `${auth.nombres} ${auth.apellidos}`, `${usuario.nombres} ${usuario.apellidos}`);
+                    await sendProposalsCompletedEmail(
+                        auth.correoInstitucional,
+                        `${auth.nombres} ${auth.apellidos}`,
+                        nombreCompletoEstudiante
+                    );
                 }
             }
         }
@@ -153,7 +165,6 @@ export const getPropuestas = async (request: FastifyRequest, reply: FastifyReply
     const usuario = request.user as any;
 
     try {
-        console.log(`[DEBUG] getPropuestas - User Role: ${usuario.rol}, ID: ${usuario.id}`);
         let where: any = {};
 
         // Use all-caps directly as defined in Rol enum
@@ -195,7 +206,6 @@ export const getPropuestas = async (request: FastifyRequest, reply: FastifyReply
             }
         }
 
-        console.log(`[DEBUG] getPropuestas WHERE clause:`, JSON.stringify(where));
 
         const propuestas = await prisma.propuesta.findMany({
             where,
@@ -222,7 +232,6 @@ export const getPropuestas = async (request: FastifyRequest, reply: FastifyReply
                     orderBy: { id: 'asc' }
                 },
                 trabajosTitulacion: {
-                    where: { estadoAsignacion: 'ACTIVO' },
                     include: {
                         tutor: {
                             select: { nombres: true, apellidos: true, correoInstitucional: true }
@@ -284,11 +293,7 @@ export const getPropuestas = async (request: FastifyRequest, reply: FastifyReply
             return result;
         });
 
-        if (propuestasWithMyEvaluation.length > 0) {
-            console.log(`[DEBUG] First proposal student data:`, JSON.stringify(propuestasWithMyEvaluation[0].estudiante, null, 2));
-        }
 
-        console.log(`[DEBUG] Propuestas found: ${propuestasWithMyEvaluation.length}`);
         return reply.code(200).send(propuestasWithMyEvaluation);
     } catch (error: any) {
         request.log.error(`[ERROR] getPropuestas: ${error.message}`);
@@ -382,19 +387,59 @@ export const getPropuestaById = async (request: FastifyRequest, reply: FastifyRe
 export const updatePropuesta = async (request: FastifyRequest, reply: FastifyReply) => {
     const prisma = request.server.prisma;
     const { id } = request.params as any;
-    const data = request.body as any;
-    // Remover campos sensibles si los hubiera. Estado se actualiza en ruta especial.
-    delete data.estado;
-    delete data.fkEstudiante;
-    // Permitir update de tutorId, fechaDefensa, resultadoDefensa, etc.
 
     try {
+        const parts = request.parts();
+        const data: any = {};
+        let fileUrl = null;
+
+        for await (const part of parts) {
+            if (part.type === 'file') {
+                const uploadDir = path.join(__dirname, '../../uploads/propuestas');
+                if (!fs.existsSync(uploadDir)) {
+                    fs.mkdirSync(uploadDir, { recursive: true });
+                }
+
+                const timestamp = Date.now();
+                const filename = `${timestamp}-${part.filename.replace(/\s/g, '_')}`;
+                const filepath = path.join(uploadDir, filename);
+
+                await pump(part.file, fs.createWriteStream(filepath));
+                fileUrl = `/api/v1/propuestas/file/${filename}`;
+            } else {
+                // part.type === 'field'
+                data[part.fieldname] = part.value;
+            }
+        }
+
+        // Limpiar campos que no deben actualizarse directamente o necesitan conversión
+        delete data.estado;
+        delete data.fkEstudiante;
+
+        if (data.areaConocimientoId) {
+            data.areaConocimientoId = Number(data.areaConocimientoId);
+        }
+
+        if (fileUrl) {
+            data.archivoUrl = fileUrl;
+        }
+
+        // Mapear campos si vienen con nombres del frontend diferentes
+        if (data.objetivos === undefined && data.objetivo !== undefined) {
+            data.objetivos = data.objetivo;
+            delete data.objetivo;
+        }
+
         const propuestaActualizada = await prisma.propuesta.update({
             where: { id: Number(id) },
             data: {
                 ...data
+            },
+            include: {
+                areaConocimiento: true
             }
         });
+
         return propuestaActualizada;
     } catch (error) {
         request.log.error(error);

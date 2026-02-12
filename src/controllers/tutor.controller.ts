@@ -140,7 +140,10 @@ export const getTutorProfile = async (request: FastifyRequest, reply: FastifyRep
 export const updateTutorProfile = async (request: FastifyRequest, reply: FastifyReply) => {
     const prisma = request.server.prisma;
     const usuario = request.user as any;
-    const { titulo, celular, sede, departamento, especialidad } = request.body as {
+    const { cedula, nombres, apellidos, titulo, celular, sede, departamento, especialidad } = request.body as {
+        cedula?: string;
+        nombres?: string;
+        apellidos?: string;
         titulo?: string;
         celular?: string;
         sede?: string;
@@ -152,6 +155,9 @@ export const updateTutorProfile = async (request: FastifyRequest, reply: Fastify
         const updatedTutor = await prisma.usuario.update({
             where: { id: Number(usuario.id) },
             data: {
+                cedula: cedula || undefined,
+                nombres: nombres || undefined,
+                apellidos: apellidos || undefined,
                 tutorPerfil: {
                     upsert: {
                         create: {
@@ -227,6 +233,9 @@ export const getMisEstudiantesNotas = async (request: FastifyRequest, reply: Fas
             let count = 0;
 
             p.actividades.forEach((act: any) => {
+                // Filtro estricto: El tutor solo ve y califica sus actividades de TUTORIA
+                if (act.tipo !== 'TUTORIA') return;
+
                 act.evidencias.forEach((ev: any) => {
                     const semana = Number(ev.semana);
                     if (semana >= 1 && semana <= 16) {

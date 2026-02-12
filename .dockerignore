@@ -10,3 +10,5 @@ prisma/migrations
 Dockerfile
 README.md
 auth_debug.log
+.env
+.env.*

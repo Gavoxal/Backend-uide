@@ -63,17 +63,13 @@ export const createEstudiantePrerequisito = async (request: FastifyRequest, repl
     let archivoUrl: string | null = null;
 
     try {
-        console.log('[DEBUG] createEstudiantePrerequisito: Start');
         if (request.isMultipart()) {
-            console.log('[DEBUG] Processing multipart request');
             const data = await request.file();
             if (!data) {
-                console.log('[DEBUG] No file data received');
                 return reply.code(400).send({ message: 'No se recibió información en la petición' });
             }
 
             // Log fields to see what we got
-            console.log('[DEBUG] Fields received:', data.fields);
 
             // Intentar extraer prerequisitoId de varias formas posibles
             if (data.fields.prerequisitoId) {
@@ -81,26 +77,20 @@ export const createEstudiantePrerequisito = async (request: FastifyRequest, repl
                 prerequisitoId = field.value;
             }
 
-            console.log(`[DEBUG] Extracted prerequisitoId: ${prerequisitoId}`);
 
             if (data.file && data.filename) {
-                console.log(`[DEBUG] Handling file: ${data.filename}`);
                 const filename = `${Date.now()}-${data.filename.replace(/\s/g, '_')}`;
                 const filepath = path.join(UPLOAD_DIR, filename);
                 await pump(data.file, fs.createWriteStream(filepath));
                 archivoUrl = `/api/v1/prerequisitos/file/${filename}`;
-                console.log(`[DEBUG] File saved at: ${archivoUrl}`);
             } else {
-                console.log('[DEBUG] No file found in multipart data');
             }
         } else {
-            console.log('[DEBUG] Processing JSON request');
             const body = request.body as any;
             prerequisitoId = body.prerequisitoId;
             archivoUrl = body.archivoUrl;
         }
 
-        console.log(`[DEBUG] Final prerequisitoId: ${prerequisitoId}`);
 
         if (!prerequisitoId) {
             console.error('[ERROR] prerequisitoId is missing');
@@ -363,10 +353,6 @@ export const getPrerequisitosDashboard = async (request: FastifyRequest, reply: 
             }
         });
 
-        console.log(`[DEBUG] getPrerequisitosDashboard: Found ${estudiantes.length} students`);
-        if (estudiantes.length > 0) {
-            console.log(`[DEBUG] First student sample:`, estudiantes[0]);
-        }
 
         // 3. Transformar data para el dashboard
         const dataDashboard = estudiantes.map((estudiante: any) => {

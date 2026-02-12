@@ -16,21 +16,17 @@ import { createInternalNotification } from './notificacion.controller.js';
 
 export const uploadEvidenciaFile = async (request: FastifyRequest, reply: FastifyReply) => {
     try {
-        console.log("Iniciando uploadEvidenciaFile...");
         const data = await request.file();
         if (!data) {
-            console.log("No se recibió archivo en request.file()");
             return reply.code(400).send({ message: 'No se subió ningún archivo' });
         }
 
-        console.log(`Recibido archivo: ${data.filename}, mimetype: ${data.mimetype}`);
 
         // Usar la ruta correcta relativa a este archivo en controllers
         // src/controllers/actividad.controller.ts -> ../../uploads/evidencias
         const uploadDir = path.join(__dirname, '../../uploads/evidencias');
 
         if (!fs.existsSync(uploadDir)) {
-            console.log(`Creando directorio de uploads: ${uploadDir}`);
             fs.mkdirSync(uploadDir, { recursive: true });
         }
 
@@ -38,15 +34,12 @@ export const uploadEvidenciaFile = async (request: FastifyRequest, reply: Fastif
         const filename = `${timestamp}-${data.filename.replace(/\s/g, '_')}`;
         const filepath = path.join(uploadDir, filename);
 
-        console.log(`Guardando archivo en: ${filepath}`);
         await pump(data.file, fs.createWriteStream(filepath));
 
         const fileUrl = `/api/v1/actividades/evidencias/file/${filename}`;
-        console.log(`Archivo subido exitosamente: ${fileUrl}`);
 
         return reply.code(200).send({ url: fileUrl });
     } catch (error: any) {
-        console.error("Error en uploadEvidenciaFile detailed:", error);
         request.log.error(error);
         return reply.code(500).send({ message: 'Error subiendo archivo', detail: error.message });
     }
@@ -86,7 +79,6 @@ export const createActividad = async (request: FastifyRequest, reply: FastifyRep
         fechaEntrega?: string;
         requisitos?: string[];
     };
-    console.log("DEBUG BACKEND: Creating activity with body:", request.body);
 
     try {
         // Validación: Límite de 64 actividades por propuesta (32 Tutor + 32 Docente aprox)
@@ -114,7 +106,6 @@ export const createActividad = async (request: FastifyRequest, reply: FastifyRep
                 estado: 'NO_ENTREGADO' // Default state
             }
         });
-        console.log("DEBUG BACKEND: New activity saved:", nuevaActividad);
 
         // NOTIFICACIÓN: Al Estudiante
         try {
@@ -124,16 +115,24 @@ export const createActividad = async (request: FastifyRequest, reply: FastifyRep
             });
 
             if (propuesta && propuesta.fkEstudiante) {
+                const user = request.user as any;
+
+                // Fetch user details from DB to ensure names are present
+                const userDb = await prisma.usuario.findUnique({
+                    where: { id: user.id },
+                    select: { nombres: true, apellidos: true }
+                });
+                const tutorNombre = userDb ? `${userDb.nombres} ${userDb.apellidos}` : 'El tutor';
+
                 await prisma.notificacion.create({
                     data: {
                         usuarioId: propuesta.fkEstudiante,
-                        mensaje: `El tutor ha creado una nueva actividad: ${nombre}`,
+                        mensaje: `${tutorNombre} ha creado una nueva actividad: ${nombre}`,
                         leido: false
                     }
                 });
             }
         } catch (notifError) {
-            console.error('Error enviando notificación al estudiante:', notifError);
             // No bloqueamos la respuesta si falla la notificación
         }
 
@@ -166,11 +165,6 @@ export const getActividadesByPropuesta = async (request: FastifyRequest, reply: 
             }
         });
 
-        // Debug log para ver el estado de todas las actividades antes de enviarlas
-        console.log(`DEBUG BACKEND [getActividadesByPropuesta]: Fetching activities for prop ${propuestaId}`);
-        actividades.forEach((a: any) => {
-            console.log(`  - ID: ${a.id} | Titulo: ${a.nombre.substring(0, 10)} | Sem: ${a.semana} | Tipo: ${a.tipo}`);
-        });
 
         // Lógica de "Lazy Creation" para ceros automáticos
         const now = new Date();
@@ -181,7 +175,6 @@ export const getActividadesByPropuesta = async (request: FastifyRequest, reply: 
 
             // Si tiene fecha de entrega, ya pasó, y NO tiene evidencias
             if (actividad.fechaEntrega && new Date(actividad.fechaEntrega) < now && actividad.evidencias.length === 0) {
-                console.log(`Auto-assigning 0 for activity ${actividad.id} (expired)`);
 
                 try {
                     // Crear evidencia con nota 0
@@ -218,20 +211,11 @@ export const getActividadesByPropuesta = async (request: FastifyRequest, reply: 
                     }
 
                 } catch (err) {
-                    console.error(`Error auto-assigning 0 for activity ${actividad.id}:`, err);
                     // Continuamos, no bloqueamos el request
                 }
             }
         }
 
-        console.log(`DEBUG BACKEND [getActividadesByPropuesta]: Returning ${actividades.length} activities`);
-        if (actividades.length > 0) {
-            console.log("DEBUG BACKEND [getActividadesByPropuesta]: Sample Activity (First):", {
-                id: actividades[0].id,
-                nombre: actividades[0].nombre,
-                semana: (actividades[0] as any).semana
-            });
-        }
         return actividades;
     } catch (error) {
         request.log.error(error);
@@ -402,7 +386,7 @@ export const createEvidencia = async (request: FastifyRequest, reply: FastifyRep
             }
 
         } catch (notifError) {
-            console.error('Error enviando notificación al tutor:', notifError);
+            // Error en notificación no bloquea la respuesta
         }
 
         const evidenciaConComentarios = await prisma.evidencia.findUnique({
@@ -520,10 +504,17 @@ export const calificarEvidenciaTutor = async (request: FastifyRequest, reply: Fa
         });
 
         if (evidenciaActualizada?.actividad.propuesta.fkEstudiante) {
+            // Fetch user details from DB to ensure names are present
+            const userDb = await prisma.usuario.findUnique({
+                where: { id: usuario.id },
+                select: { nombres: true, apellidos: true }
+            });
+            const tutorNombre = userDb ? `${userDb.nombres} ${userDb.apellidos}` : 'El tutor';
+
             await createInternalNotification(
                 prisma,
                 evidenciaActualizada.actividad.propuesta.fkEstudiante,
-                `Tu actividad "${evidenciaActualizada.actividad.nombre}" ha sido calificada por el tutor con: ${calificacion}`
+                `${tutorNombre} ha calificado tu actividad "${evidenciaActualizada.actividad.nombre}" con: ${calificacion}`
             );
         }
 
@@ -589,10 +580,17 @@ export const calificarEvidenciaDocente = async (request: FastifyRequest, reply: 
         });
 
         if (evidenciaActualizada?.actividad.propuesta.fkEstudiante) {
+            // Fetch user details from DB to ensure names are present
+            const userDb = await prisma.usuario.findUnique({
+                where: { id: usuario.id },
+                select: { nombres: true, apellidos: true }
+            });
+            const docenteNombre = userDb ? `${userDb.nombres} ${userDb.apellidos}` : 'El docente';
+
             await createInternalNotification(
                 prisma,
                 evidenciaActualizada.actividad.propuesta.fkEstudiante,
-                `Tu actividad "${evidenciaActualizada.actividad.nombre}" ha sido calificada por el docente con: ${calificacion}`
+                `${docenteNombre} (Docente de Integración) ha calificado tu actividad "${evidenciaActualizada.actividad.nombre}" con: ${calificacion}`
             );
         }
 

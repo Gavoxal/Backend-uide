@@ -45,7 +45,7 @@ export default async function (fastify: FastifyInstance, opts: any) {
         },
         preHandler: async (request: any, reply: any) => {
             const user = request.user;
-            const allowed = ['ESTUDIANTE', 'TUTOR', 'DIRECTOR', 'DOCENTE_INTEGRACION', 'COMITE', 'PRESIDENTE', 'JURADO_1', 'JURADO_2'];
+            const allowed = ['ESTUDIANTE', 'TUTOR', 'DIRECTOR', 'COORDINADOR', 'DOCENTE_INTEGRACION', 'COMITE', 'PRESIDENTE', 'JURADO_1', 'JURADO_2'];
             // Permitir que estudiantes también participen en el hilo de discusión
             if (!allowed.includes(user.rol)) {
                 return reply.code(403).send({ message: 'Solo los roles autorizados pueden comentar' });

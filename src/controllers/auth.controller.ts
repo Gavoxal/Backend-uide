@@ -8,7 +8,6 @@ export const login = async (request: FastifyRequest, reply: FastifyReply) => {
     const safeCorreo = correo?.trim();
     const safeClave = clave?.trim();
 
-    console.log(`🔐 Login Attempt: ${safeCorreo} (Pass length: ${safeClave?.length})`);
 
     const prisma = request.server.prisma;
 
@@ -24,18 +23,15 @@ export const login = async (request: FastifyRequest, reply: FastifyReply) => {
         });
 
         if (!auth || !auth.usuario) {
-            console.warn(`❌ Login Failed: User not found or no auth record for ${safeCorreo}`);
             return reply.code(401).send({ message: 'Credenciales inválidas' });
         }
 
-        console.log(`✅ User found: ${auth.usuario.id}. Hash prefix: ${auth.password.substring(0, 10)}...`);
 
         const usuario = auth.usuario;
 
         // 2. Verificar password
         const valid = await bcrypt.compare(safeClave, auth.password);
         if (!valid) {
-            console.warn(`❌ Login Failed: Password mismatch for ${safeCorreo}`);
             return reply.code(401).send({ message: 'Credenciales inválidas' });
         }
 
@@ -58,8 +54,13 @@ export const login = async (request: FastifyRequest, reply: FastifyReply) => {
             }
         };
 
-    } catch (error) {
+    } catch (error: any) {
         request.log.error(error);
-        return reply.code(500).send({ message: 'Error interno del servidor' });
+        // Exponemos el error temporalmente para saber por qué falla Aurora/Prisma
+        return reply.code(500).send({
+            message: 'Error interno del servidor',
+            details: error.message,
+            stack: process.env.NODE_ENV === 'development' ? error.stack : undefined
+        });
     }
 };

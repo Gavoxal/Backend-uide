@@ -142,13 +142,15 @@ export const deleteNotificacion = async (request: FastifyRequest, reply: Fastify
 // Función helper para crear notificaciones (para usar en otros controladores)
 export const notifyDirector = async (prisma: any, mensaje: string) => {
     try {
-        // Obtener todos los directores
+        // Obtener todos los directores y coordinadores
         const directores = await prisma.usuario.findMany({
-            where: { rol: 'DIRECTOR' },
+            where: {
+                rol: { in: ['DIRECTOR', 'COORDINADOR'] }
+            },
             select: { id: true }
         });
 
-        // Crear notificación para cada director
+        // Crear notificación para cada uno
         const notificaciones = directores.map((director: any) => ({
             usuarioId: director.id,
             mensaje,

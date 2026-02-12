@@ -59,6 +59,9 @@ export const getTodosEstudiantesNotasDocente = async (request: FastifyRequest, r
             let count = 0;
 
             p.actividades.forEach((act: any) => {
+                // Filtro estricto: El docente de integración solo ve y califica sus actividades de DOCENCIA
+                if (act.tipo !== 'DOCENCIA') return;
+
                 act.evidencias.forEach((ev: any) => {
                     const semana = Number(ev.semana);
                     if (semana >= 1 && semana <= 16) {

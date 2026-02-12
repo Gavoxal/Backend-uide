@@ -8,15 +8,7 @@ export default async function (fastify: FastifyInstance, opts: any) {
     fastify.addHook('preHandler', async (request: any, reply) => {
         const allowedRoles = ['TUTOR', 'DIRECTOR', 'COORDINADOR', 'DOCENTE_INTEGRACION'];
 
-        // Debugging to see what's inside the user object from the token
-        console.log('DEBUG [Tutor Route Access]:', {
-            id: request.user?.id,
-            rol: request.user?.rol,
-            name: request.user?.nombre
-        });
-
         if (!request.user || !allowedRoles.includes(request.user.rol)) {
-            console.warn(`WARN [Access Denied]: User with role ${request.user?.rol} tried to access tutor routes.`);
             return reply.code(403).send({ message: 'Acceso exclusivo para Tutores y Personal Autorizado' });
         }
     });
@@ -48,8 +40,10 @@ export default async function (fastify: FastifyInstance, opts: any) {
             body: {
                 type: 'object',
                 properties: {
+                    cedula: { type: 'string' },
+                    nombres: { type: 'string' },
+                    apellidos: { type: 'string' },
                     titulo: { type: 'string' },
-                    telefono: { type: 'string' },
                     celular: { type: 'string' },
                     sede: { type: 'string' },
                     departamento: { type: 'string' },

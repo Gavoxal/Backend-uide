@@ -1,6 +1,7 @@
 import { FastifyInstance } from 'fastify';
 // @ts-ignore
 import { importarEstudiantes } from '../../controllers/estudiantes/estudiante.controller.js';
+import { getProfile } from '../../controllers/usuario.controller.js';
 
 async function estudianteRoutes(fastify: FastifyInstance) {
     fastify.post('/importar-excel', {
@@ -11,6 +12,16 @@ async function estudianteRoutes(fastify: FastifyInstance) {
             }
         }]
     }, importarEstudiantes);
+
+    // GET /perfil
+    fastify.get('/perfil', {
+        schema: {
+            tags: ['Estudiante'],
+            description: 'Obtener perfil del estudiante logueado',
+            security: [{ bearerAuth: [] }]
+        },
+        onRequest: [fastify.authenticate]
+    }, getProfile);
 }
 
 export default estudianteRoutes;

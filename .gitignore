@@ -1,4 +1,6 @@
 .env
+.env.production
+.env.*
 node_modules
 package-lock.json
 

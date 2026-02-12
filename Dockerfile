@@ -26,16 +26,21 @@ FROM node:20-bullseye
 
 WORKDIR /app
 
-# Solo dependencias de producción
+# Solo dependencias de producción e instalar tsx para mantenimiento
 COPY package.json package-lock.json* ./
-RUN npm install --omit=dev
+RUN npm install --omit=dev && npm install -g tsx
 
 # Copiar archivos generados y compilados
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
 COPY --from=builder /app/node_modules/@prisma/client ./node_modules/@prisma/client
+# Instalar cliente de mysql para ejecutar seeds SQL y utilidades
+RUN apt-get update && apt-get install -y default-mysql-client && rm -rf /var/lib/apt/lists/*
 
-# Variables de entorno por defecto
+# Copiar archivos de seed, configuración y datos para depuración
+COPY --from=builder /app/prisma ./prisma
+COPY --from=builder /app/*.ts ./
+
 ENV NODE_ENV=production
 ENV PORT=3000
 
