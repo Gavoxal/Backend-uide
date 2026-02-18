@@ -24,6 +24,8 @@ export default async function (fastify: FastifyInstance, opts: any) {
             apellidos: { type: 'string' },
             correoInstitucional: { type: 'string', format: 'email' },
             rol: { type: 'string' },
+            roles: { type: 'array', items: { type: 'string' }, nullable: true },
+            designacion: { type: 'string', nullable: true },
             createdAt: { type: 'string', format: 'date-time' },
             estudiantePerfil: {
                 type: 'object',

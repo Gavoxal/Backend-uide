@@ -6,6 +6,9 @@ export const getTodosEstudiantesNotasDocente = async (request: FastifyRequest, r
     try {
         // Obtenemos todas las propuestas con su estudiante y actividades/evidencias
         const propuestas = await prisma.propuesta.findMany({
+            where: {
+                estado: 'APROBADA'
+            },
             include: {
                 estudiante: {
                     select: {
@@ -62,34 +65,37 @@ export const getTodosEstudiantesNotasDocente = async (request: FastifyRequest, r
                 // Filtro estricto: El docente de integración solo ve y califica sus actividades de DOCENCIA
                 if (act.tipo !== 'DOCENCIA') return;
 
-                act.evidencias.forEach((ev: any) => {
-                    const semana = Number(ev.semana);
-                    if (semana >= 1 && semana <= 16) {
-                        const calif = ev.calificacionDocente ? Number(ev.calificacionDocente) : null;
+                // DEDUPLICACIÓN: Si una actividad tiene múltiples evidencias (re-entregas), 
+                // para la tabla de NOTAS solo nos interesa la ÚLTIMA (la más reciente).
+                const realEvidences = act.evidencias || [];
+                if (realEvidences.length === 0) return;
 
-                        // Si es la primera vez que tocamos esta semana, inicializamos el array si no lo estaba
-                        if (!notasSemanales[semana - 1].evidences) {
-                            notasSemanales[semana - 1].evidences = [];
-                        }
+                // Tomamos la última evidencia (asumiendo que están por orden de creación o ID)
+                const ev = realEvidences[realEvidences.length - 1];
 
-                        notasSemanales[semana - 1].evidences.push({
-                            id: ev.id,
-                            grade: calif,
-                            activityName: act.nombre,
-                            tipo: act.tipo
-                        });
+                const semana = Number(ev.semana);
+                if (semana >= 1 && semana <= 16) {
+                    const calif = ev.calificacionDocente ? Number(ev.calificacionDocente) : null;
 
-                        // Para retrocompatibilidad y visualización simple: 
-                        // el grade principal de la celda será el promedio de la semana o el primero
-                        notasSemanales[semana - 1].grade = notasSemanales[semana - 1].evidences[0].grade;
-                        notasSemanales[semana - 1].evidenceId = notasSemanales[semana - 1].evidences[0].id;
-
-                        if (calif !== null) {
-                            suma += calif;
-                            count++;
-                        }
+                    if (!notasSemanales[semana - 1].evidences) {
+                        notasSemanales[semana - 1].evidences = [];
                     }
-                });
+
+                    notasSemanales[semana - 1].evidences.push({
+                        id: ev.id,
+                        grade: calif,
+                        activityName: act.nombre,
+                        tipo: act.tipo
+                    });
+
+                    notasSemanales[semana - 1].grade = notasSemanales[semana - 1].evidences[0].grade;
+                    notasSemanales[semana - 1].evidenceId = notasSemanales[semana - 1].evidences[0].id;
+
+                    if (calif !== null) {
+                        suma += calif;
+                        count++;
+                    }
+                }
             });
 
             const promedio = count > 0 ? (suma / count).toFixed(2) : "0.00";

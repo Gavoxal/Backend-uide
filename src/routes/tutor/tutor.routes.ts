@@ -48,6 +48,7 @@ export default async function (fastify: FastifyInstance, opts: any) {
                     sede: { type: 'string' },
                     departamento: { type: 'string' },
                     especialidad: { type: 'string' },
+                    designacion: { type: 'string' },
                 }
             }
         }

@@ -34,7 +34,8 @@ declare module 'fastify' {
 }
 
 const app = Fastify({
-    logger: true
+    logger: true,
+    bodyLimit: 50 * 1024 * 1024 // 50MB global limit
 });
 
 // Initialize Prisma
@@ -54,10 +55,11 @@ const corsOrigin = isProduction
 await app.register(cors, {
     origin: corsOrigin,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'x-active-role'],
 });
 await app.register(multipart, {
     limits: {
-        fileSize: 50 * 1024 * 1024 // 50MB
+        fileSize: 50 * 1024 * 1024 // 50MB file limit
     }
 });
 

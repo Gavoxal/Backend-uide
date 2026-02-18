@@ -31,8 +31,17 @@ export const createTrabajoTitulacion = async (request: FastifyRequest, reply: Fa
             where: { id: Number(tutorId) }
         });
 
-        if (!tutor || tutor.rol !== 'TUTOR') {
-            return reply.code(404).send({ message: 'Tutor no encontrado o rol inválido' });
+        // Validar que el tutor existe y tiene rol TUTOR (incluyendo multi-rol)
+        if (!tutor) {
+            return reply.code(404).send({ message: 'Tutor no encontrado' });
+        }
+
+        // @ts-ignore - roles is a Json field
+        const roles = Array.isArray(tutor.roles) ? tutor.roles : [];
+        const isTutor = tutor.rol === 'TUTOR' || roles.includes('TUTOR');
+
+        if (!isTutor) {
+            return reply.code(404).send({ message: 'El usuario seleccionado no tiene el rol de Tutor' });
         }
 
         // Verificar si ya existe una asignación activa para esta propuesta
@@ -294,17 +303,32 @@ export const getCargaTutores = async (request: FastifyRequest, reply: FastifyRep
     const prisma = request.server.prisma;
 
     try {
-        const tutores = await prisma.usuario.findMany({
+        // Obtener usuarios que tengan TUTOR como rol principal
+        const byPrimaryRole = await prisma.usuario.findMany({
             where: {
                 rol: 'TUTOR'
             },
-            select: {
-                id: true,
-                nombres: true,
-                apellidos: true,
-                correoInstitucional: true
-            }
+            select: { id: true, nombres: true, apellidos: true, correoInstitucional: true }
         });
+
+        // También buscar en el campo JSON 'roles' para usuarios multi-rol
+        const allUsers = await prisma.usuario.findMany({
+            // @ts-ignore - roles is a Json field
+            select: { id: true, roles: true, nombres: true, apellidos: true, correoInstitucional: true }
+        });
+
+        const byJsonRoles = allUsers.filter((u: any) => {
+            if (!u.roles || !Array.isArray(u.roles)) return false;
+            return u.roles.includes('TUTOR');
+        });
+
+        // Deduplicar por ID
+        const uniqueTutoresMap = new Map();
+        [...byPrimaryRole, ...byJsonRoles].forEach(t => {
+            uniqueTutoresMap.set(t.id, t);
+        });
+
+        const tutores = Array.from(uniqueTutoresMap.values());
 
         const cargaTutores = await Promise.all(
             tutores.map(async (tutor) => {

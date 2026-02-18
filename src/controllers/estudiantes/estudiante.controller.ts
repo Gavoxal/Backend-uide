@@ -70,11 +70,15 @@ export const importarEstudiantes = async (request: FastifyRequest, reply: Fastif
         });
 
         // Skip empty rows
-        if (!row['Cédula'] && !row['Email UIDE']) continue;
+        if (!row['Cédula'] && !row['Email UIDE'] && !row['Email']) continue;
 
         const cedula = row['Cédula'] ? String(row['Cédula']) : null;
+        const email = row['Email UIDE'] || row['Email'];
+
+        // Flexibilidad para nombres
+        let nombres = row['Nombres'];
+        let apellidos = row['Apellidos'];
         const nombreCompleto = row['Nombre Completo'];
-        const email = row['Email UIDE'];
 
         if (!cedula || !email) {
             resultados.errores.push({ row, error: 'Falta Cédula o Email' });
@@ -93,16 +97,11 @@ export const importarEstudiantes = async (request: FastifyRequest, reply: Fastif
             });
 
             if (existingUser) {
-                // If user exists, we might want to update profile, but for now we skip creation/email
-                // Logic: "no creo dublicados"
                 resultados.omitidos.push({
                     cedula,
                     email,
                     motivo: 'Usuario ya registrado'
                 });
-
-                // Optional: Update profile if needed, but per request we treat as duplicate/skip
-                // Proceed to next row
                 continue;
             }
 
@@ -111,29 +110,30 @@ export const importarEstudiantes = async (request: FastifyRequest, reply: Fastif
             const hashedPassword = await bcrypt.hash(plainPassword, 10);
 
             await prisma.$transaction(async (tx) => {
-                // Split nombreCompleto for basic compatibility
-                const nameParts = nombreCompleto ? nombreCompleto.split(' ') : ['Estudiante'];
-                let nombres = '';
-                let apellidos = '';
-
-                // Heuristic: Last 2 are names, Rest are surnames? Or First 2 surnames?
-                // Usually in lists: "Abad Montesdeoca Nicole Belen" -> Apellidos: Abad Montesdeoca
-                if (nameParts.length >= 3) {
-                    apellidos = nameParts.slice(0, 2).join(' ');
-                    nombres = nameParts.slice(2).join(' ');
-                } else if (nameParts.length === 2) {
-                    apellidos = nameParts[0];
-                    nombres = nameParts[1];
-                } else {
-                    apellidos = nameParts[0];
-                    nombres = 'Sin Nombre';
+                // Si no hay nombres/apellidos por separado, intentamos separar el nombre completo
+                if (!nombres && !apellidos && nombreCompleto) {
+                    const nameParts = nombreCompleto.split(' ');
+                    if (nameParts.length >= 3) {
+                        apellidos = nameParts.slice(0, 2).join(' ');
+                        nombres = nameParts.slice(2).join(' ');
+                    } else if (nameParts.length === 2) {
+                        apellidos = nameParts[0];
+                        nombres = nameParts[1];
+                    } else {
+                        apellidos = nameParts[0];
+                        nombres = 'Sin Nombre';
+                    }
+                } else if (!nombres || !apellidos) {
+                    // Si falta uno de los dos, usamos lo que haya o defaults
+                    nombres = nombres || 'Sin Nombre';
+                    apellidos = apellidos || 'Sin Apellido';
                 }
 
                 const usuario = await tx.usuario.create({
                     data: {
                         cedula,
-                        nombres,
-                        apellidos,
+                        nombres: String(nombres).trim(),
+                        apellidos: String(apellidos).trim(),
                         correoInstitucional: email,
                         rol: 'ESTUDIANTE'
                     }
@@ -148,19 +148,19 @@ export const importarEstudiantes = async (request: FastifyRequest, reply: Fastif
                     }
                 });
 
-                // 3. Create Student Profile
+                // 3. Create Student Profile with safe defaults
                 await tx.estudiantePerfil.create({
                     data: {
-                        sexo: row['Sexo'],
-                        estadoEscuela: row['Estado en Escuela'],
-                        sede: row['Sede'],
-                        escuela: row['Escuela'],
-                        codigoMalla: row['Código de Malla'],
-                        malla: row['Malla'],
-                        periodoLectivo: row['Período Lectivo'],
-                        ciudad: row['Ciudad'],
-                        provincia: row['Provincia'],
-                        pais: row['País'],
+                        sexo: row['Sexo'] || 'No especificado',
+                        estadoEscuela: row['Estado en Escuela'] || 'Activo',
+                        sede: row['Sede'] || 'UIDE - Loja',
+                        escuela: row['Escuela'] || row['Carrera'] || 'Sin Carrera',
+                        codigoMalla: row['Código de Malla'] || 'N/A',
+                        malla: row['Malla'] || 'Sin Malla',
+                        periodoLectivo: row['Período Lectivo'] || 'Período Actual',
+                        ciudad: row['Ciudad'] || 'No especificado',
+                        provincia: row['Provincia'] || 'No especificado',
+                        pais: row['País'] || 'Ecuador',
                         usuarioId: usuario.id
                     }
                 });

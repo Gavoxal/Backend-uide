@@ -10,7 +10,7 @@ import { notifyDirector } from './notificacion.controller.js';
 const pump = util.promisify(pipeline);
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const UPLOAD_DIR = path.join(__dirname, '../../../uploads');
+const UPLOAD_DIR = path.join(__dirname, '../../uploads/requisitos');
 
 // Asegurar que directorio existe
 if (!fs.existsSync(UPLOAD_DIR)) {
@@ -93,8 +93,8 @@ export const createEstudiantePrerequisito = async (request: FastifyRequest, repl
 
 
         if (!prerequisitoId) {
-            console.error('[ERROR] prerequisitoId is missing');
-            return reply.code(400).send({ message: 'prerequisitoId es requerido' });
+            console.error('[ERROR] prerequisitoId is missing.');
+            return reply.code(400).send({ message: 'prerequisitoId es requerido. Verifique que está enviando el campo correctamente.' });
         }
 
         // Fetch complete user info to get names
@@ -353,6 +353,13 @@ export const getPrerequisitosDashboard = async (request: FastifyRequest, reply: 
             }
         });
 
+        console.log(`[Dashboard Debug] Total estudiantes encontrados: ${estudiantes.length}`);
+        if (estudiantes.length === 0) {
+            console.log('[Dashboard Debug] Posible causa: No hay usuarios con rol "ESTUDIANTE" o la base de datos está vacía.');
+        } else {
+            // Log de muestra del primer estudiante para verificar estructura
+            console.log('[Dashboard Debug] Primer estudiante:', JSON.stringify(estudiantes[0], null, 2));
+        }
 
         // 3. Transformar data para el dashboard
         const dataDashboard = estudiantes.map((estudiante: any) => {

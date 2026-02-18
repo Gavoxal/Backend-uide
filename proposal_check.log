@@ -1,0 +1,20 @@
+Checking proposal with ID 1...
+Proposal found: {
+  "id": 1,
+  "titulo": "Guardia net",
+  "objetivos": "sistema de seguridad",
+  "problematica": "sistema de seguridad",
+  "areaConocimientoId": 3,
+  "alcance": "sistema de seguridad",
+  "archivoUrl": "/api/v1/propuestas/file/1770737031838-Reunion_Sarango_Zumba_2026-02-17.pdf",
+  "fechaPublicacion": "2026-02-10T15:23:51.871Z",
+  "estado": "APROBADA",
+  "fkEstudiante": 8,
+  "fechaDefensa": null,
+  "resultadoDefensa": "PENDIENTE",
+  "carrera": null,
+  "malla": null,
+  "comentarioRevision": "",
+  "fechaRevision": "2026-02-10T15:25:49.945Z",
+  "revisadoPor": null
+}

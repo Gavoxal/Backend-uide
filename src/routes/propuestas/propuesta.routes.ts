@@ -31,14 +31,19 @@ export default async function (fastify: FastifyInstance, opts: any) {
             alcance: { type: 'string', nullable: true },
             archivoUrl: { type: 'string', nullable: true },
             estado: { type: 'string' },
+            fkEstudiante: { type: 'integer' },
             fechaPublicacion: { type: 'string', format: 'date-time' },
             estudiante: {
                 type: 'object',
                 properties: {
+                    id: { type: 'integer' },
                     nombres: { type: 'string' },
                     apellidos: { type: 'string' },
                     cedula: { type: 'string' },
                     correoInstitucional: { type: 'string' },
+                    rol: { type: 'string' },
+                    roles: { type: 'array', items: { type: 'string' }, nullable: true },
+                    designacion: { type: 'string', nullable: true },
                     estudiantePerfil: {
                         type: 'object',
                         nullable: true,
@@ -69,7 +74,10 @@ export default async function (fastify: FastifyInstance, opts: any) {
                             properties: {
                                 nombres: { type: 'string' },
                                 apellidos: { type: 'string' },
-                                correoInstitucional: { type: 'string' }
+                                correoInstitucional: { type: 'string' },
+                                rol: { type: 'string' },
+                                roles: { type: 'array', items: { type: 'string' }, nullable: true },
+                                designacion: { type: 'string', nullable: true }
                             }
                         }
                     }
@@ -87,7 +95,9 @@ export default async function (fastify: FastifyInstance, opts: any) {
                             properties: {
                                 nombres: { type: 'string' },
                                 apellidos: { type: 'string' },
-                                rol: { type: 'string' }
+                                rol: { type: 'string' },
+                                roles: { type: 'array', items: { type: 'string' }, nullable: true },
+                                designacion: { type: 'string', nullable: true }
                             }
                         }
                     }
@@ -191,31 +201,18 @@ export default async function (fastify: FastifyInstance, opts: any) {
     fastify.put('/:id', {
         schema: {
             tags: ['Propuestas'],
-            description: 'Editar datos de la propuesta (No estado)',
+            description: 'Editar datos de la propuesta (Multipart compatible)',
+            consumes: ['multipart/form-data'],
             security: [{ bearerAuth: [] }],
             params: {
                 type: 'object',
                 properties: { id: { type: 'integer' } }
-            },
-            body: {
-                type: 'object',
-                properties: {
-                    titulo: { type: 'string' },
-                    objetivos: { type: 'string' },
-                    problematica: { type: 'string' },
-
-                    alcance: { type: 'string' },
-                    archivoUrl: { type: 'string' },
-                    tutorId: { type: 'integer' }
-                }
             }
         },
         preHandler: async (request: any, reply: any) => {
-            // Estudiantes pueden editar sus propias propuestas (idealmente si estan pendientes, no validaremos estado por ahora para simplificar)
-            // Directores/Tutores quizas tambien
             const user = request.user;
             if (user.rol === 'ESTUDIANTE') {
-                // TODO: Validar que sea SU propuesta. Por ahora se permite si es estudiante.
+                // TODO: Validar que sea SU propuesta.
             }
         }
     }, updatePropuesta);

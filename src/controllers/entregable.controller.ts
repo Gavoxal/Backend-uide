@@ -1,4 +1,5 @@
 import { FastifyReply, FastifyRequest } from 'fastify';
+import { fileURLToPath } from 'url';
 
 export const createEntregable = async (request: FastifyRequest, reply: FastifyReply) => {
     const prisma = request.server.prisma;
@@ -16,8 +17,10 @@ export const createEntregable = async (request: FastifyRequest, reply: FastifyRe
     const { pipeline } = await import('stream');
     const pump = util.promisify(pipeline);
 
-    // Ensure uploads directory exists
-    const uploadDir = path.join(process.cwd(), 'uploads', 'entregables');
+    const __filename = fileURLToPath(import.meta.url);
+    const __dirname = path.dirname(__filename);
+    const uploadDir = path.join(__dirname, '../../uploads/entregables');
+
     if (!fs.existsSync(uploadDir)) {
         fs.mkdirSync(uploadDir, { recursive: true });
     }
@@ -31,7 +34,7 @@ export const createEntregable = async (request: FastifyRequest, reply: FastifyRe
                     const savePath = path.join(uploadDir, filename);
 
                     await pump(part.file, fs.createWriteStream(savePath));
-                    archivoUrl = `/uploads/entregables/${filename}`;
+                    archivoUrl = `/api/v1/entregables/file/${filename}`;
                     fileProcessed = true;
                 } else {
                     await part.toBuffer();
@@ -100,7 +103,9 @@ export const serveEntregableFile = async (request: FastifyRequest, reply: Fastif
     const path = await import('path');
     const fs = await import('fs');
 
-    const uploadDir = path.join(process.cwd(), 'uploads', 'entregables');
+    const __filename = fileURLToPath(import.meta.url);
+    const __dirname = path.dirname(__filename);
+    const uploadDir = path.join(__dirname, '../../uploads/entregables');
     const filePath = path.join(uploadDir, filename);
 
     if (!filePath.startsWith(uploadDir)) {

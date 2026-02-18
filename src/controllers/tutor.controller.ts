@@ -6,7 +6,7 @@ export const getMisEstudiantes = async (request: FastifyRequest, reply: FastifyR
 
     try {
         // Obtenemos las propuestas donde el tutor está asignado en TrabajoTitulacion
-        const propuestas = await prisma.propuesta.findMany({
+        const propuestas = await (prisma.propuesta.findMany({
             where: {
                 trabajosTitulacion: {
                     some: {
@@ -22,6 +22,11 @@ export const getMisEstudiantes = async (request: FastifyRequest, reply: FastifyR
                         nombres: true,
                         apellidos: true,
                         correoInstitucional: true,
+                        rol: true,
+                        // @ts-ignore
+                        roles: true,
+                        // @ts-ignore
+                        designacion: true,
                         estudiantePerfil: true
                     }
                 },
@@ -31,11 +36,11 @@ export const getMisEstudiantes = async (request: FastifyRequest, reply: FastifyR
             orderBy: {
                 fechaPublicacion: 'desc'
             }
-        });
+        }) as any);
 
         // Transformamos para que el frontend vea una lista de "Estudiantes Asignados"
         // con su respectiva información de propuesta y actividad
-        const estudiantesAsignados = await Promise.all(propuestas.map(async (p) => {
+        const estudiantesAsignados = await Promise.all(propuestas.map(async (p: any) => {
             // Buscamos info de actividades para este estudiante (vía propuesta)
             const actividades = await prisma.actividad.findMany({
                 where: { propuestaId: p.id },
@@ -66,7 +71,7 @@ export const getMisEstudiantes = async (request: FastifyRequest, reply: FastifyR
 
             // Calcular semana actual basado en fecha de asignación del trabajo de titulación
             // Buscamos el trabajo de titulación donde este tutor está asignado a este estudiante (via propuesta)
-            const trabajoTitulacion = p.trabajosTitulacion.find(tt => tt.fkTutorId === Number(usuario.id));
+            const trabajoTitulacion = p.trabajosTitulacion.find((tt: any) => tt.fkTutorId === Number(usuario.id));
             let semanaActual = 0;
 
             if (trabajoTitulacion?.fechaAsignacion) {
@@ -140,16 +145,7 @@ export const getTutorProfile = async (request: FastifyRequest, reply: FastifyRep
 export const updateTutorProfile = async (request: FastifyRequest, reply: FastifyReply) => {
     const prisma = request.server.prisma;
     const usuario = request.user as any;
-    const { cedula, nombres, apellidos, titulo, celular, sede, departamento, especialidad } = request.body as {
-        cedula?: string;
-        nombres?: string;
-        apellidos?: string;
-        titulo?: string;
-        celular?: string;
-        sede?: string;
-        departamento?: string;
-        especialidad?: string;
-    };
+    const { cedula, nombres, apellidos, titulo, celular, sede, departamento, especialidad, designacion } = request.body as any;
 
     try {
         const updatedTutor = await prisma.usuario.update({
@@ -158,6 +154,7 @@ export const updateTutorProfile = async (request: FastifyRequest, reply: Fastify
                 cedula: cedula || undefined,
                 nombres: nombres || undefined,
                 apellidos: apellidos || undefined,
+                designacion: designacion || undefined,
                 tutorPerfil: {
                     upsert: {
                         create: {

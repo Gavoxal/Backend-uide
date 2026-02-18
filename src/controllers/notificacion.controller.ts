@@ -142,17 +142,34 @@ export const deleteNotificacion = async (request: FastifyRequest, reply: Fastify
 // Función helper para crear notificaciones (para usar en otros controladores)
 export const notifyDirector = async (prisma: any, mensaje: string) => {
     try {
-        // Obtener todos los directores y coordinadores
-        const directores = await prisma.usuario.findMany({
+        // Obtener usuarios que tengan DIRECTOR o COORDINADOR en su rol principal
+        // O en su array de roles (para usuarios multi-rol)
+        const byPrimaryRole = await prisma.usuario.findMany({
             where: {
-                rol: { in: ['DIRECTOR', 'COORDINADOR'] }
+                rol: { in: ['DIRECTOR', 'COORDINADOR', 'TUTOR', 'DOCENTE_INTEGRACION'] }
             },
             select: { id: true }
         });
 
+        // También buscar en el campo JSON 'roles' para usuarios multi-rol
+        const allUsers = await prisma.usuario.findMany({
+            // @ts-ignore - roles is a Json field defined in schema
+            select: { id: true, roles: true }
+        });
+
+        // Filtrar usuarios que tengan DIRECTOR o COORDINADOR en su array de roles
+        const byJsonRoles = allUsers.filter((u: any) => {
+            if (!u.roles || !Array.isArray(u.roles)) return false;
+            return u.roles.some((r: string) => ['DIRECTOR', 'COORDINADOR', 'TUTOR', 'DOCENTE_INTEGRACION'].includes(r));
+        });
+
+        // Deduplicar por ID
+        const uniqueIds = new Set<number>();
+        [...byPrimaryRole, ...byJsonRoles].forEach((u: any) => uniqueIds.add(u.id));
+
         // Crear notificación para cada uno
-        const notificaciones = directores.map((director: any) => ({
-            usuarioId: director.id,
+        const notificaciones = Array.from(uniqueIds).map((userId) => ({
+            usuarioId: userId,
             mensaje,
             leido: false
         }));

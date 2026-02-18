@@ -109,10 +109,29 @@ export const createPropuesta = async (request: FastifyRequest, reply: FastifyRep
         });
 
         if (finalCount === 3) {
-            // Buscar Directores y Coordinadores
-            const autoridades = await prisma.usuario.findMany({
+            // Buscar Directores y Coordinadores (incluir multi-rol)
+            const byPrimaryRole = await prisma.usuario.findMany({
                 where: {
-                    rol: { in: ['DIRECTOR', 'COORDINADOR'] }
+                    rol: { in: ['DIRECTOR', 'COORDINADOR', 'TUTOR', 'DOCENTE_INTEGRACION'] }
+                }
+            });
+
+            const allUsersWithRoles = await prisma.usuario.findMany({
+                // @ts-ignore - roles is a Json field defined in schema
+                select: { id: true, roles: true, nombres: true, apellidos: true, correoInstitucional: true }
+            });
+            const byJsonRoles = allUsersWithRoles.filter((u: any) => {
+                if (!u.roles || !Array.isArray(u.roles)) return false;
+                return u.roles.some((r: string) => ['DIRECTOR', 'COORDINADOR', 'TUTOR', 'DOCENTE_INTEGRACION'].includes(r));
+            });
+
+            // Deduplicar por ID
+            const seenIds = new Set<number>();
+            const autoridades: any[] = [];
+            [...byPrimaryRole, ...byJsonRoles].forEach((u: any) => {
+                if (!seenIds.has(u.id)) {
+                    seenIds.add(u.id);
+                    autoridades.push(u);
                 }
             });
 
@@ -152,11 +171,11 @@ export const createPropuesta = async (request: FastifyRequest, reply: FastifyRep
             }
         }
 
+        request.log.info({ proposalId: nuevaPropuesta.id }, 'Proposal created successfully');
         return reply.code(201).send(nuevaPropuesta);
     } catch (error) {
-        request.log.error(error);
-        console.error("Error creating proposal:", error);
-        return reply.code(500).send({ message: 'Error creando propuesta' });
+        request.log.error({ error, studentId: usuario?.id }, 'Error creating proposal');
+        return reply.code(500).send({ message: 'Error creando propuesta. Verifique los datos e intente de nuevo.' });
     }
 };
 
@@ -178,31 +197,12 @@ export const getPropuestas = async (request: FastifyRequest, reply: FastifyReply
         // Permitir filtrar por estudianteId si es DIRECTOR o COORDINADOR
         const { estudianteId } = request.query as any;
         if (estudianteId && ['DIRECTOR', 'COORDINADOR'].includes(usuario.rol)) {
+            if (estudianteId === 'undefined') {
+                return reply.code(400).send({ message: 'ID de estudiante inválido (undefined)' });
+            }
             const eid = Number(estudianteId);
             if (!isNaN(eid)) {
-                // Verificar si hay propuestas con este fkEstudiante
-                const studentProps = await prisma.propuesta.findMany({
-                    where: { fkEstudiante: eid },
-                    select: { id: true }
-                });
-
-                if (studentProps.length > 0) {
-                    where.fkEstudiante = eid;
-                } else {
-                    // Fallback: ¿Es el ID de una propuesta individual?
-                    const singleProp = await prisma.propuesta.findUnique({
-                        where: { id: eid },
-                        select: { fkEstudiante: true }
-                    });
-                    if (singleProp) {
-                        where.fkEstudiante = singleProp.fkEstudiante;
-                    } else {
-                        where.fkEstudiante = eid;
-                    }
-                }
-            } else if (estudianteId === 'undefined') {
-                // Manejar error común de frontend
-                return reply.code(400).send({ message: 'ID de estudiante inválido (undefined)' });
+                where.fkEstudiante = eid;
             }
         }
 
@@ -226,7 +226,15 @@ export const getPropuestas = async (request: FastifyRequest, reply: FastifyReply
                 comentarios: {
                     include: {
                         usuario: {
-                            select: { nombres: true, apellidos: true, rol: true }
+                            select: {
+                                nombres: true,
+                                apellidos: true,
+                                rol: true,
+                                // @ts-ignore
+                                roles: true,
+                                // @ts-ignore
+                                designacion: true
+                            }
                         }
                     },
                     orderBy: { id: 'asc' }
@@ -234,7 +242,16 @@ export const getPropuestas = async (request: FastifyRequest, reply: FastifyReply
                 trabajosTitulacion: {
                     include: {
                         tutor: {
-                            select: { nombres: true, apellidos: true, correoInstitucional: true }
+                            select: {
+                                nombres: true,
+                                apellidos: true,
+                                correoInstitucional: true,
+                                rol: true,
+                                // @ts-ignore
+                                roles: true,
+                                // @ts-ignore
+                                designacion: true
+                            }
                         }
                     }
                 },
@@ -269,9 +286,9 @@ export const getPropuestas = async (request: FastifyRequest, reply: FastifyReply
             const result: any = { ...propuesta };
 
             // Agregar myEvaluation a defensaPrivada
-            if (result.defensaPrivada) {
-                const myParticipacion = result.defensaPrivada.participantes?.find(
-                    (p: any) => p.usuario.id === Number(usuario.id)
+            if (result.defensaPrivada && result.defensaPrivada.participantes) {
+                const myParticipacion = result.defensaPrivada.participantes.find(
+                    (p: any) => p.usuario && p.usuario.id === Number(usuario.id)
                 );
                 result.defensaPrivada.myEvaluation = myParticipacion ? {
                     calificacion: myParticipacion.calificacion,
@@ -280,9 +297,9 @@ export const getPropuestas = async (request: FastifyRequest, reply: FastifyReply
             }
 
             // Agregar myEvaluation a defensaPublica
-            if (result.defensaPublica) {
-                const myParticipacion = result.defensaPublica.participantes?.find(
-                    (p: any) => p.usuario.id === Number(usuario.id)
+            if (result.defensaPublica && result.defensaPublica.participantes) {
+                const myParticipacion = result.defensaPublica.participantes.find(
+                    (p: any) => p.usuario && p.usuario.id === Number(usuario.id)
                 );
                 result.defensaPublica.myEvaluation = myParticipacion ? {
                     calificacion: myParticipacion.calificacion,
@@ -310,9 +327,12 @@ export const getPropuestaById = async (request: FastifyRequest, reply: FastifyRe
     const prisma = request.server.prisma;
     const { id } = request.params as any;
 
+    request.log.info({ proposalId: id }, 'Fetching proposal by ID');
+
     try {
         const propostaId = Number(id);
         if (isNaN(propostaId)) {
+            request.log.warn({ proposalId: id }, 'Invalid proposal ID');
             return reply.code(400).send({ message: 'ID de propuesta inválido' });
         }
 
@@ -326,6 +346,11 @@ export const getPropuestaById = async (request: FastifyRequest, reply: FastifyRe
                         apellidos: true,
                         cedula: true,
                         correoInstitucional: true,
+                        rol: true,
+                        // @ts-ignore
+                        roles: true,
+                        // @ts-ignore
+                        designacion: true,
                         estudiantePerfil: true
                     }
                 },
@@ -343,7 +368,15 @@ export const getPropuestaById = async (request: FastifyRequest, reply: FastifyRe
                 comentarios: {
                     include: {
                         usuario: {
-                            select: { nombres: true, apellidos: true, rol: true }
+                            select: {
+                                nombres: true,
+                                apellidos: true,
+                                rol: true,
+                                // @ts-ignore
+                                roles: true,
+                                // @ts-ignore
+                                designacion: true
+                            }
                         }
                     },
                     orderBy: { id: 'asc' }
@@ -375,11 +408,12 @@ export const getPropuestaById = async (request: FastifyRequest, reply: FastifyRe
         });
 
         if (!propuesta) {
+            request.log.info({ proposalId: propostaId }, 'Proposal not found');
             return reply.code(404).send({ message: 'Propuesta no encontrada' });
         }
         return propuesta;
     } catch (error) {
-        request.log.error(error);
+        request.log.error({ error, proposalId: id }, 'Error obtaining proposal');
         return reply.code(500).send({ message: 'Error obteniendo propuesta' });
     }
 };
@@ -430,8 +464,14 @@ export const updatePropuesta = async (request: FastifyRequest, reply: FastifyRep
             delete data.objetivo;
         }
 
+        const propuestaIdNum = Number(id);
+        if (isNaN(propuestaIdNum)) {
+            request.log.warn({ proposalId: id }, 'Invalid proposal ID for update');
+            return reply.code(400).send({ message: 'ID de propuesta inválido' });
+        }
+
         const propuestaActualizada = await prisma.propuesta.update({
-            where: { id: Number(id) },
+            where: { id: propuestaIdNum },
             data: {
                 ...data
             },
@@ -440,10 +480,14 @@ export const updatePropuesta = async (request: FastifyRequest, reply: FastifyRep
             }
         });
 
+        request.log.info({ proposalId: propuestaIdNum }, 'Proposal updated successfully');
         return propuestaActualizada;
     } catch (error) {
-        request.log.error(error);
-        return reply.code(500).send({ message: 'Error actualizando propuesta' });
+        request.log.error({ error, proposalId: id }, 'Error updating proposal');
+        const errorMessage = (error as any).code === 'P2025'
+            ? 'La propuesta no existe'
+            : 'Error actualizando propuesta. Verifique los datos e intente de nuevo.';
+        return reply.code(500).send({ message: errorMessage });
     }
 };
 
@@ -515,8 +559,8 @@ export const revisarPropuesta = async (request: FastifyRequest, reply: FastifyRe
 
     try {
         const propId = Number(id);
-        // Verificar que sea DIRECTOR, COORDINADOR o TUTOR
-        if (!['DIRECTOR', 'COORDINADOR', 'TUTOR'].includes(usuario.rol)) {
+        // Verificar que sea DIRECTOR, COORDINADOR, TUTOR o DOCENTE_INTEGRACION
+        if (!['DIRECTOR', 'COORDINADOR', 'TUTOR', 'DOCENTE_INTEGRACION'].includes(usuario.rol)) {
             return reply.code(403).send({ message: 'No tienes permisos para revisar propuestas' });
         }
 

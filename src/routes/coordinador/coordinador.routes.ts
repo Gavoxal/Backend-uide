@@ -37,7 +37,8 @@ export default async function (fastify: FastifyInstance, opts: any) {
                     celular: { type: 'string' },
                     sede: { type: 'string' },
                     departamento: { type: 'string' },
-                    especialidad: { type: 'string' }
+                    especialidad: { type: 'string' },
+                    designacion: { type: 'string' }
                 }
             }
         }

@@ -32,6 +32,8 @@ export const getUsuarios = async (request: FastifyRequest, reply: FastifyReply) 
                 correoInstitucional: true,
                 rol: true,
                 // @ts-ignore
+                roles: true,
+                // @ts-ignore
                 designacion: true,
                 createdAt: true,
                 estudiantePerfil: true
@@ -57,6 +59,8 @@ export const getUsuarioById = async (request: FastifyRequest, reply: FastifyRepl
                 apellidos: true,
                 correoInstitucional: true,
                 rol: true,
+                // @ts-ignore
+                roles: true,
                 // @ts-ignore
                 designacion: true,
                 createdAt: true,
@@ -147,6 +151,8 @@ export const updateUsuario = async (request: FastifyRequest, reply: FastifyReply
                 where: { id: Number(id) },
                 data: {
                     ...usuarioData,
+                    roles: usuarioData.roles || undefined,
+                    designacion: usuarioData.designacion || undefined,
                     updatedAt: new Date()
                 }
             });
@@ -414,7 +420,7 @@ export const getProfile = async (request: FastifyRequest, reply: FastifyReply) =
 export const updateProfile = async (request: FastifyRequest, reply: FastifyReply) => {
     const prisma = request.server.prisma;
     const user = request.user as any;
-    const { cedula, nombres, apellidos, titulo, celular, sede, departamento, especialidad } = request.body as any;
+    const { cedula, nombres, apellidos, titulo, celular, sede, departamento, especialidad, designacion } = request.body as any;
 
     try {
         const updatedUsuario = await prisma.usuario.update({
@@ -423,6 +429,7 @@ export const updateProfile = async (request: FastifyRequest, reply: FastifyReply
                 cedula: cedula || undefined,
                 nombres: nombres || undefined,
                 apellidos: apellidos || undefined,
+                designacion: designacion || undefined,
                 tutorPerfil: {
                     upsert: {
                         create: {

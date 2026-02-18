@@ -120,6 +120,64 @@ export const sendProposalsCompletedEmail = async (to: string, nombreDirector: st
     }
 };
 
+export const sendEmail = async (to: string, subject: string, text: string) => {
+    try {
+        const mailOptions = {
+            from: `"Sistema de Titulación UIDE" <${process.env.GMAIL_USER}>`,
+            to: to,
+            subject: subject,
+            text: text
+        };
+
+        const info = await transporter.sendMail(mailOptions);
+        console.log(`📧 Correo enviado a ${to}: ${info.messageId}`);
+        return { success: true, messageId: info.messageId };
+    } catch (error: any) {
+        console.error('❌ Error enviando correo:', error);
+        return { success: false, message: error.message };
+    }
+};
+
+export const sendResetPasswordEmail = async (to: string, name: string, newPassword: string) => {
+    try {
+        const mailOptions = {
+            from: `"Sistema de Titulación UIDE" <${process.env.GMAIL_USER}>`,
+            to: to,
+            subject: 'Recuperación de Contraseña - GradeX',
+            html: `
+                <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px;">
+                    <div style="text-align: center; margin-bottom: 20px;">
+                        <h2 style="color: #000A9B;">GradeX - UIDE</h2>
+                    </div>
+                    <p>Hola, <strong>${name}</strong>,</p>
+                    <p>Has solicitado restablecer tu contraseña en el Sistema de Gestión de Titulación.</p>
+                    <p>Se ha generado una nueva contraseña aleatoria para tu cuenta:</p>
+                    <div style="background-color: #f3f4f6; padding: 15px; text-align: center; border-radius: 5px; margin: 20px 0;">
+                        <span style="font-size: 24px; font-weight: bold; color: #000A9B; letter-spacing: 2px;">${newPassword}</span>
+                    </div>
+                    <p style="color: #ef4444; font-weight: bold;">⚠️ IMPORTANTE:</p>
+                    <ul>
+                        <li>Esta contraseña es temporal. Te recomendamos cambiarla inmediatamente después de ingresar a través de tu perfil.</li>
+                        <li>No compartas estas credenciales con nadie.</li>
+                    </ul>
+                    <p>Si no solicitaste este cambio, por favor contacta con soporte técnico de inmediato.</p>
+                    <hr style="border: 0; border-top: 1px solid #e0e0e0; margin: 20px 0;">
+                    <p style="font-size: 12px; color: #6b7280; text-align: center;">
+                        Este es un mensaje automático, por favor no respondas a este correo.
+                    </p>
+                </div>
+            `
+        };
+
+        const info = await transporter.sendMail(mailOptions);
+        console.log(`📧 Correo de reset enviado a ${to}: ${info.messageId}`);
+        return { success: true };
+    } catch (error: any) {
+        console.error('❌ Error enviando correo de reset:', error);
+        return { success: false, message: error.message };
+    }
+};
+
 export const sendDefenseNotificationEmail = async (params: {
     to: string,
     nombre: string,

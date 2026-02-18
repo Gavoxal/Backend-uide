@@ -166,55 +166,8 @@ export const getActividadesByPropuesta = async (request: FastifyRequest, reply: 
         });
 
 
-        // Lógica de "Lazy Creation" para ceros automáticos
-        const now = new Date();
-
-        // Iteramos las actividades para verificar fechas vencidas
-        for (let i = 0; i < actividades.length; i++) {
-            const actividad = actividades[i] as any;
-
-            // Si tiene fecha de entrega, ya pasó, y NO tiene evidencias
-            if (actividad.fechaEntrega && new Date(actividad.fechaEntrega) < now && actividad.evidencias.length === 0) {
-
-                try {
-                    // Crear evidencia con nota 0
-                    const nuevaEvidencia = await prisma.evidencia.create({
-                        data: {
-                            semana: actividad.semana || (i + 1), // Usar semana de la actividad o fallback al orden
-                            contenido: 'Asignación automática por falta de entrega (Plazo vencido).',
-                            archivoUrl: null,
-                            actividadId: actividad.id,
-                            estado: 'NO_ENTREGADO',
-                            calificacionTutor: 0,
-                            feedbackTutor: 'No se registró entrega en el plazo establecido.',
-                            fechaCalificacionTutor: now,
-                            estadoRevisionTutor: 'APROBADO', // Técnicamente aprobado el 0
-                            fechaEntrega: now
-                        }
-                    });
-
-                    // Actualizar el objeto en memoria para retornarlo actualizado
-                    actividad.evidencias.push(nuevaEvidencia as any);
-                    actividad.estado = 'ENTREGADO'; // Mark as delivered with 0
-
-                    // NOTIFICACIÓN: Cero automático
-                    const propuesta = await prisma.propuesta.findUnique({
-                        where: { id: Number(propuestaId) },
-                        select: { fkEstudiante: true }
-                    });
-                    if (propuesta && propuesta.fkEstudiante) {
-                        await createInternalNotification(
-                            prisma,
-                            propuesta.fkEstudiante,
-                            `Se ha asignado una calificación de 0.00 en la actividad "${actividad.nombre}" por falta de entrega a tiempo.`
-                        );
-                    }
-
-                } catch (err) {
-                    // Continuamos, no bloqueamos el request
-                }
-            }
-        }
+        // Lógica de "Lazy Creation" removida para permitir extensiones y evitar bloqueos automáticos
+        // El estado visual se manejará ahora en el frontend basándose en la fecha de entrega
 
         return actividades;
     } catch (error) {
