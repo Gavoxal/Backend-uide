@@ -564,16 +564,23 @@ export const revisarPropuesta = async (request: FastifyRequest, reply: FastifyRe
             return reply.code(403).send({ message: 'No tienes permisos para revisar propuestas' });
         }
 
-        let currentProp = null;
+        // Roles que PUEDEN cambiar el estado (Aprobar/Rechazar)
+        const rolesConAutoridad = ['DIRECTOR', 'COORDINADOR', 'ADMIN'];
+        const tieneAutoridad = rolesConAutoridad.includes(usuario.rol);
+
+        // Fetch proposal to check current status and student
+        let currentProp: any = await prisma.propuesta.findUnique({
+            where: { id: propId },
+            include: { estudiante: true }
+        });
+        if (!currentProp) return reply.code(404).send({ message: 'Propuesta no encontrada' });
+
+        // Si no tiene autoridad y el estado enviado es diferente al actual, rechazar
+        if (!tieneAutoridad && estadoRevision !== currentProp.estado) {
+            return reply.code(403).send({ message: 'Tu rol no tiene permisos para cambiar el estado de la propuesta, solo puedes enviar comentarios.' });
+        }
 
         if (estadoRevision === 'APROBADA') {
-            // Obtener la propuesta para saber a qué estudiante pertenece
-            currentProp = await prisma.propuesta.findUnique({
-                where: { id: propId },
-                include: { estudiante: true }
-            });
-            if (!currentProp) return reply.code(404).send({ message: 'Propuesta no encontrada' });
-
             // Verificar si el estudiante ya tiene una propuesta aprobada (distinta a esta)
             const approvedExists = await prisma.propuesta.findFirst({
                 where: {
@@ -586,13 +593,6 @@ export const revisarPropuesta = async (request: FastifyRequest, reply: FastifyRe
             if (approvedExists) {
                 return reply.code(409).send({ message: 'El estudiante ya tiene una propuesta aprobada. No se puede aprobar otra.' });
             }
-        } else {
-            // Fetch proposal just for email notification if not APROBADA logic
-            currentProp = await prisma.propuesta.findUnique({
-                where: { id: propId },
-                include: { estudiante: true }
-            });
-            if (!currentProp) return reply.code(404).send({ message: 'Propuesta no encontrada' });
         }
 
 
